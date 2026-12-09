@@ -58,6 +58,7 @@
       ingest: "The system reads documents from other systems and countries, in any language. This one is a CDA summary in Portuguese, the format used in many national health networks.",
       importDoc: "It became a reviewable FHIR draft. Nothing is stored until a person approves. I approve it now, and the patient is created with all its data.",
       manual: "Last capability: integration. If you ask how to integrate, I produce the manual for this exact server: API, authentication, bulk load, document import and the MCP server for AI assistants.",
+      explain: "I can also answer open questions about the system, using its own documentation and a language model. Watch.",
       audit: "Everything I just did was recorded. An auditor can see who accessed what, and when.",
       outro: "That is the tour. Now it is your turn: type anything, or drop a document on me.",
     },
@@ -74,13 +75,14 @@
       ingest: "O sistema lê documentos de outros sistemas e países, em qualquer idioma. Este é um resumo CDA em português, formato usado em várias redes nacionais de saúde.",
       importDoc: "Virou um rascunho FHIR revisável. Nada é gravado até uma pessoa aprovar. Eu aprovo agora, e o paciente é criado com todos os dados.",
       manual: "Última capacidade: integração. Se você perguntar como integrar, eu gero o manual deste servidor: API, autenticação, carga em lote, importação de documentos e o servidor MCP para assistentes de IA.",
+      explain: "Também respondo perguntas abertas sobre o sistema, usando a documentação dele e um modelo de linguagem. Veja.",
       audit: "Tudo o que acabei de fazer ficou registrado. Um auditor vê quem acessou o quê, e quando.",
       outro: "Esse foi o tour. Agora é com você: digite qualquer coisa ou arraste um documento até mim.",
     },
   };
   const ASK = {
-    en: { count: "how many patients", list: "list patients", summary: "summary", record: "everything", code: "code 44054006", denied: "summary", deid: "anonymize", manual: "how do I integrate with this system?" },
-    pt: { count: "quantos pacientes", list: "listar pacientes", summary: "resumo", record: "tudo", code: "código 44054006", denied: "resumo", deid: "anonimize", manual: "como integro com este sistema?" },
+    en: { count: "how many patients", list: "list patients", summary: "summary", record: "everything", code: "code 44054006", denied: "summary", deid: "anonymize", manual: "how do I integrate with this system?", explain: "how does consent work in this system?" },
+    pt: { count: "quantos pacientes", list: "listar pacientes", summary: "resumo", record: "tudo", code: "código 44054006", denied: "resumo", deid: "anonimize", manual: "como integro com este sistema?", explain: "como funciona o consentimento neste sistema?" },
   };
 
   let lang = (navigator.language || "en").toLowerCase().startsWith("pt") ? "pt" : "en";
@@ -317,10 +319,10 @@
   }
 
   // ------------------------------------------------------------------ the tour
-  let step = 0, total = 14;
+  let step = 0, total = 14, hasModel = false;
   async function runTour() {
     if (touring) return;
-    touring = true; stopped = false; paused = false; step = 0;
+    touring = true; stopped = false; paused = false; step = 0; total = hasModel ? 15 : 14;
     $("tour-btn").disabled = true; $("tour-btn").textContent = t("tourStop");
     $("r-pausa").textContent = t("pause"); $("r-pula").textContent = t("skip");
     const T = TOUR[lang];
@@ -362,6 +364,7 @@
       const imp = await pointAt("#import-btn"); if (imp) { await touch(imp); await pending; await wait(1500); }
 
       next(); await ask("manual", T.manual);
+      if (hasModel) { total = 15; next(); await ask("explain", T.explain); }
       next(); await narrate(T.audit, step, total);
       try {
         const atoken = await tokenFor("auditor");
@@ -426,7 +429,7 @@
   $("lang-pt").addEventListener("click", () => { lang = "pt"; paint(); });
 
   paint(); park();
-  fetch("/assistant/config").then((r) => r.json()).then((c) => { if (!c.demo) $("demo-login").hidden = true; }).catch(() => {});
+  fetch("/assistant/config").then((r) => r.json()).then((c) => { if (!c.demo) $("demo-login").hidden = true; hasModel = !!c.model; }).catch(() => {});
   const qs = new URLSearchParams(location.search);
   speed = Math.max(0.5, Math.min(8, Number(qs.get("speed")) || 1));
   if (qs.get("tour") === "1") setTimeout(runTour, 1200);

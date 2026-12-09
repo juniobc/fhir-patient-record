@@ -18,7 +18,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
 from fhir_ehr.api.deps import get_principal, operate
-from fhir_ehr.assistant import actions, manual
+from fhir_ehr.assistant import actions, knowledge, manual
 from fhir_ehr.assistant.intent import INTENTS, Intent, lang_of, parse
 from fhir_ehr.deid import providers
 from fhir_ehr.deid.llm_guard import LLMGateway
@@ -52,6 +52,7 @@ TEXT: dict[str, dict[str, str]] = {
         "code": "That code is {display} ({system}).",
         "nocode": "I do not know the code {code}; my terminology is only a small subset.",
         "forbidden": "I am not allowed to do that: {why}",
+        "no_explain": "I can only answer open questions about the system when a language model is configured. Ask me for the manual, or read the README.",
         "unknown": "I did not get that. Say “help” to see what I can do.",
         "no_model": "I need a language model for that. Set FHIR_LLM_MODEL (a local one works).",
         "need_q": "Ask me something about a patient, for example “is the patient on blood thinners?”.",
@@ -75,6 +76,7 @@ TEXT: dict[str, dict[str, str]] = {
         "code": "Esse código é {display} ({system}).",
         "nocode": "Não conheço o código {code}; minha terminologia é só um subconjunto pequeno.",
         "forbidden": "Não tenho permissão para isso: {why}",
+        "no_explain": "Só consigo responder perguntas abertas sobre o sistema com um modelo de linguagem configurado. Peça o manual ou leia o README.",
         "unknown": "Não entendi. Diga “ajuda” para ver o que eu sei fazer.",
         "no_model": "Preciso de um modelo de linguagem para isso. Configure FHIR_LLM_MODEL (um local serve).",
         "need_q": "Pergunte algo sobre um paciente, por exemplo “ele usa anticoagulante?”.",
@@ -107,7 +109,8 @@ def _plan_with_model(message: str, settings: Any) -> Intent | None:
     prompt = (
         "Classify the request for a medical-records assistant. Reply ONLY with JSON "
         '{"intent": one of ' + json.dumps(INTENTS) + ', "name": patient name or null, '
-        '"code": medical code or null}.\nRequest: ' + message
+        '"code": medical code or null}. Use "explain" for any question about how this system works, what it supports, its security, standards or configuration (not about one patient).\nRequest: '
+        + message
     )
     try:
         reply = complete(prompt)
@@ -187,7 +190,10 @@ def sample_document() -> Response:
 @router.get("/assistant/config", include_in_schema=False)
 def config(request: Request) -> dict[str, bool]:
     st = request.app.state.settings
-    return {"demo": st.auth_mode == "builtin" and st.enable_demo_auth}
+    return {
+        "demo": st.auth_mode == "builtin" and st.enable_demo_auth,
+        "model": knowledge.available(st),
+    }
 
 
 @router.get("/assistant/app.js", include_in_schema=False)
@@ -206,9 +212,16 @@ def chat(request: Request, who: Auth, body: ChatIn) -> dict[str, Any]:
     lang = lang_of(body.message, body.lang or "en")
     t = TEXT[lang]
     intent = parse(body.message)
-    if intent.name == "unknown":
+    no_patient = not (body.patient_id or body.context_patient_id or intent.name_query)
+    if intent.name == "unknown" or (intent.name == "ask" and no_patient):
         planned = _plan_with_model(body.message, settings)
         intent = planned or intent
+    if intent.name == "explain" or (intent.name == "ask" and no_patient):
+        text = knowledge.answer(body.message, lang, settings)
+        if text:
+            return _reply(lang, text, "happy")
+        if intent.name == "explain":
+            return _reply(lang, t["no_explain"], "surprised")
     if intent.name == "unknown":
         return _reply(lang, t["unknown"], "sad")
     if intent.name == "help":

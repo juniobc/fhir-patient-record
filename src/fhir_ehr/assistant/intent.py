@@ -22,6 +22,7 @@ INTENTS = (
     "deidentify",
     "code",
     "ask",
+    "explain",
 )
 
 _STOP_WORDS = (
@@ -77,6 +78,24 @@ def name_from(message: str) -> str | None:
     return " ".join(kept[:4]) or None
 
 
+_QUESTION_START = re.compile(
+    r"^(what|how|why|which|where|when|does|do|can|could|is there|are there|tell me about|"
+    r"o que|como|por ?que|qual|quais|onde|quando|existe|tem|voce suporta|explique|explain)\b"
+)
+_ABOUT_A_PERSON = re.compile(
+    r"\b(he|she|him|her|his|hers|they|ele|ela|dele|dela|paciente|patient)\b"
+)
+
+
+def _is_open_question(m: str) -> bool:
+    """A general question about the system: not a count, not about one patient."""
+    if len(m.split()) < 3 or not _QUESTION_START.match(m):
+        return False
+    if re.search(r"\b(how many|quantos|quantas)\b", m):
+        return False
+    return not _ABOUT_A_PERSON.search(m)
+
+
 def parse(message: str) -> Intent:
     raw = message.strip()
     m = fold(raw)
@@ -97,6 +116,8 @@ def parse(message: str) -> Intent:
         return Intent(
             "code", code=code.group(1).upper() if not code.group(1).isdigit() else code.group(1)
         )
+    if _is_open_question(m):
+        return Intent("explain", question=raw)
     if re.search(r"\b(ask|pergunt\w*|question)\b", m):
         q = re.sub(r"^\s*(ask|pergunt\w*|question)\s*:?\s*", "", raw, flags=re.I)
         return Intent("ask", question=q or raw)

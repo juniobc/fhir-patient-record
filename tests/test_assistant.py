@@ -34,6 +34,12 @@ def test_intent_parsing_in_both_languages():
     assert parse("pseudonymize Ada").mode == "pseudonymize"
     assert parse("code 44054006").code == "44054006"
     assert parse("is he on warfarin?").name == "ask"
+    assert (
+        parse("what is the difference between pseudonymisation and anonymisation?").name
+        == "explain"
+    )
+    assert parse("como funciona o consentimento?").name == "explain"
+    assert parse("how many patients").name == "count"
     assert parse("Maria Silva").name == "search"
     assert parse("???!").name == "unknown"
     assert parse("").name == "help"
@@ -185,7 +191,7 @@ def test_manual_adapts_to_auth_mode():
 
 
 def test_static_assets_and_demo_tour_sample(api):
-    assert api.client.get("/assistant/config").json() == {"demo": True}
+    assert api.client.get("/assistant/config").json()["demo"] is True
     sample = api.client.get("/assistant/sample.xml")
     assert sample.status_code == 200 and "ClinicalDocument" in sample.text
     page = api.client.get("/assistant")
@@ -200,3 +206,42 @@ def test_static_assets_and_demo_tour_sample(api):
     assert r.status_code == 200, r.text
     kinds = {e["resource"]["resourceType"] for e in r.json()["entry"]}
     assert {"Patient", "Condition", "AllergyIntolerance", "DocumentReference"} <= kinds
+
+
+def test_open_questions_use_the_documentation_not_patient_data(api, monkeypatch):
+    from fhir_ehr.assistant import knowledge
+
+    seen: list[str] = []
+    monkeypatch.setenv("FHIR_LLM_MODEL", "m")
+    monkeypatch.setenv("FHIR_LLM_PROVIDER", "openai-compatible")  # local by default
+    monkeypatch.setattr(
+        knowledge.providers,
+        "from_env",
+        lambda *_: (
+            lambda p: (
+                seen.append(p) or '{"intent": "explain"}'
+                if "Classify" in p
+                else (seen.append(p) or "Consent is enforced per patient.")
+            )
+        ),
+    )
+    r = chat(api, api.clinician(), "how does consent work in this system?")
+    assert r["say"] == "Consent is enforced per patient."
+    prompt = next(p for p in seen if "=== QUESTION ===" in p)
+    assert "=== README ===" in prompt and "INTEGRATION MANUAL" in prompt
+    assert "Teixeira" not in prompt  # no patient data ever reaches the model on this path
+
+
+def test_open_questions_without_a_model_say_so(api, monkeypatch):
+    monkeypatch.delenv("FHIR_LLM_MODEL", raising=False)
+    assert parse("how does consent work?").name in ("unknown", "ask", "explain")
+    r = chat(api, api.clinician(), "explain how consent works in this system")
+    assert r["cards"] == [] and r["say"]
+
+
+def test_bundled_readme_is_in_sync():
+    from pathlib import Path
+
+    root = Path(__file__).parent.parent / "README.md"
+    packaged = Path(__file__).parent.parent / "src/fhir_ehr/assistant/knowledge/README.md"
+    assert root.read_text(encoding="utf-8") == packaged.read_text(encoding="utf-8")

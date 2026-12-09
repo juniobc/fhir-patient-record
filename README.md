@@ -239,6 +239,21 @@ planning if `EHR_ASSISTANT_ALLOW_REMOTE_LLM=true`, and then it sees only the use
 Ask it "how do I integrate?" and it returns the manual for the running server
 (also at `/assistant/manual.md`).
 
+### Answering questions about the system
+
+With a language model configured, the assistant also answers open questions ("how does consent
+work?", "does it support Subscriptions?") from the project's own documentation (this README and the
+generated integration manual). The model receives the user's sentence and that documentation, never
+patient data; questions about a patient still go through the de-identifying `LLMGateway`.
+
+```bash
+export FHIR_LLM_PROVIDER=anthropic FHIR_LLM_MODEL=claude-haiku-5-5 FHIR_LLM_API_KEY=...   # or a local model
+export EHR_ASSISTANT_ALLOW_REMOTE_LLM=true     # required for any hosted provider
+fhir-ehr demo
+```
+
+Without a model it still works for everything else and says so when asked an open question.
+
 ## MCP server (for AI assistants)
 
 `fhir-ehr-mcp` exposes the record to any MCP client (stdio, or `--http` for streamable HTTP). It is a
