@@ -142,3 +142,12 @@ def from_env(env: Mapping[str, str] | None = None) -> Callable[[str], str]:
             timeout=timeout,
         )
     raise LLMNotConfigured(f"Unknown FHIR_LLM_PROVIDER {provider!r}")
+
+
+def env_is_local(env: Mapping[str, str] | None = None) -> bool:
+    """True when the configured model runs on this machine / network-local (no cloud vendor)."""
+    e = os.environ if env is None else env
+    provider = e.get("FHIR_LLM_PROVIDER", "openai-compatible").strip().lower()
+    if provider != "openai-compatible":
+        return False
+    return is_local(e.get("FHIR_LLM_BASE_URL") or DEFAULT_BASE_URL)

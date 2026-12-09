@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import secrets
 from typing import Annotated, Any
 
@@ -17,12 +18,14 @@ from fhir_ehr.api.deps import (
     operate,
     resource_headers,
 )
+from fhir_ehr.deid import providers
 from fhir_ehr.deid.anonymize import Deidentifier
 from fhir_ehr.fhir import resources as R
 from fhir_ehr.fhir import validation
 from fhir_ehr.fhir.bundle import process_bundle
 from fhir_ehr.fhir.errors import FhirError, invalid, not_found, operation_outcome
 from fhir_ehr.fhir.store import Stored
+from fhir_ehr.ingest import IngestError, ingest
 from fhir_ehr.ips import build_ips
 from fhir_ehr.mapping import hl7v2, legacy_csv
 from fhir_ehr.security.demo import DEFAULT_SCOPE, DEMO_USERS
@@ -327,6 +330,61 @@ def convert_legacy_csv(who: Auth, body: Body) -> Response:
     resp = fhir_response(bundle)
     if warnings:
         resp.headers["X-Conversion-Warnings"] = " | ".join(warnings)[:2000]
+    return resp
+
+
+@router.post(
+    "/$ingest",
+    tags=["Mapping"],
+    summary="Read a document (FHIR, CDA, HL7 v2, PDF, text; any language) into a draft Bundle",
+)
+async def ingest_document(
+    request: Request,
+    who: Auth,
+    x_filename: Annotated[str | None, Header()] = None,
+) -> Response:
+    """Stateless and read-only: nothing is stored. POST the raw document (set ``Content-Type``,
+    optionally ``X-Filename``). Returns a *draft* transaction Bundle; review it, then submit it
+    with ``POST /``. Free text and PDFs go through the configured language model (local or hosted,
+    see README); hosted models are refused unless ``EHR_INGEST_ALLOW_REMOTE_LLM`` is set because the
+    document is identifiable. Machine-extracted resources are tagged and marked unconfirmed."""
+    if not who.has_role("clinician", "system"):
+        raise FhirError(403, "forbidden", "Ingestion requires a clinician or system role")
+    settings = request.app.state.settings
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > settings.ingest_max_bytes:
+        raise FhirError(413, "too-costly", "Document is too large")
+    data = await request.body()
+    if len(data) > settings.ingest_max_bytes:
+        raise FhirError(413, "too-costly", "Document is too large")
+    llm = None
+    with contextlib.suppress(providers.LLMNotConfigured):
+        llm = providers.from_env()
+    if llm is not None and not providers.env_is_local() and not settings.ingest_allow_remote_llm:
+        llm = None  # fall through: structured formats still work, free text is refused below
+        remote_refused = True
+    else:
+        remote_refused = False
+    try:
+        result = ingest(
+            data, filename=x_filename, content_type=request.headers.get("content-type"), llm=llm
+        )
+    except IngestError as exc:
+        if remote_refused and exc.status == 501:
+            raise FhirError(
+                403,
+                "forbidden",
+                "A hosted model is configured but the document is identifiable; "
+                "set EHR_INGEST_ALLOW_REMOTE_LLM=true to allow it, or use a local model",
+            ) from exc
+        raise FhirError(exc.status, "processing", str(exc)) from exc
+    resp = fhir_response(result.bundle)
+    resp.headers["X-Ingest-Source"] = result.kind
+    if result.language:
+        resp.headers["X-Ingest-Language"] = result.language
+    resp.headers["X-Ingest-Review"] = "required" if result.machine_extracted else "recommended"
+    if result.warnings:
+        resp.headers["X-Conversion-Warnings"] = " | ".join(result.warnings)[:2000]
     return resp
 
 

@@ -131,3 +131,21 @@ def test_anthropic_and_gemini_providers_and_env_selection():
         assert callable(providers.from_env({**env, "FHIR_LLM_API_KEY": "k"}))
     with pytest.raises(providers.LLMNotConfigured, match="Unknown"):
         providers.from_env({"FHIR_LLM_PROVIDER": "x", "FHIR_LLM_MODEL": "m"})
+
+
+def test_ingest_document_tool_returns_a_draft_and_stores_nothing(api):
+    import base64
+
+    from tests.test_ingest import CDA_PT
+
+    server = build_server(client_for(api, api.clinician()))
+    out = call(
+        server,
+        "ingest_document",
+        content_base64=base64.b64encode(CDA_PT.encode()).decode(),
+        content_type="application/xml",
+    )
+    assert out["source"] == "cda" and out["resources"]["Patient"] == 1
+    assert api.client.get("/Patient", headers=api.system()).json().get("total", 0) == 0
+    with pytest.raises(ToolError, match="base64"):
+        call(server, "ingest_document", content_base64="***")

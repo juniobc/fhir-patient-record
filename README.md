@@ -167,6 +167,35 @@ validator (see *Testing*).
   them against the current RNDS integration guide before any real integration. National identifiers are
   deliberately **not** stored by the demo server; they are supplied to the mapper.
 
+## Reading documents from anywhere (`POST /$ingest`)
+
+One endpoint takes a document in whatever form it arrives and returns a **draft FHIR transaction
+Bundle**. Nothing is stored: a person reviews the draft, then submits it with `POST /` so
+validation, authorisation, Consent and audit apply as always.
+
+| Source | How it is read | Needs a model |
+|---|---|---|
+| FHIR JSON / XML (any country's profile) | container normalised, codes and profiles kept | no |
+| HL7 CDA R2 / C-CDA (US, Canada, Australia, EU, ...) | mapped by section and value **codes**, so the document language does not matter | no |
+| HL7 v2 (`ADT^A01`, `ORU^R01`) | existing converter | no |
+| Plain text, text-based PDF, **any language** | model extracts facts into a fixed schema | yes (local or hosted) |
+
+Safety rules for the model path: the model only *extracts*; every code it proposes is checked
+against the built-in terminology and dropped if unknown (the concept stays as original-language
+text, never an invented code); results are tagged `machine-extracted` and marked
+`unconfirmed`/`preliminary`; the original document is attached as a `DocumentReference` so every
+fact can be traced. Because this path sends an *identifiable* document to the model, a hosted
+provider is refused unless `EHR_INGEST_ALLOW_REMOTE_LLM=true`; local models are always allowed.
+Response headers report `X-Ingest-Source`, `X-Ingest-Language`, `X-Ingest-Review` and warnings.
+
+```bash
+curl -s -X POST localhost:8000/\$ingest -H "Authorization: Bearer $TOKEN"      -H "Content-Type: application/xml" --data-binary @summary.cda.xml
+```
+
+The same capability is the `ingest_document` MCP tool. Not covered: scanned images/PDFs without
+a text layer (OCR), and CDA templates beyond the common sections (unmapped sections are listed in
+the warnings).
+
 ## Testing
 
 ```bash
@@ -256,6 +285,7 @@ src/fhir_ehr/
   fhir/         validation · search params & engine · store (versioning) · bundles · errors
   security/     scopes · roles · policy (consent) · tokens · audit/provenance
   deid/         de-identification · LLM gateway · model providers
+  ingest/       any document -> draft Bundle (FHIR, CDA, text/PDF via model)
   mcp_server.py MCP server (read-only client of the REST API)
   mapping/      HL7 v2 · legacy CSV · concept map · RNDS
   synthetic/    deterministic fictional data generator

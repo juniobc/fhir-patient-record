@@ -17,6 +17,8 @@ Run:  ``fhir-ehr-mcp`` (stdio) or ``fhir-ehr-mcp --http`` (streamable HTTP).
 
 from __future__ import annotations
 
+import base64
+import binascii
 import os
 import sys
 from collections.abc import Callable
@@ -122,6 +124,42 @@ def build_server(
             )
             items = [_compact(e["resource"]) for e in bundle.get("entry", []) if "resource" in e]
             return {"total": bundle.get("total"), "returned": len(items), "items": items}
+
+    if not deid_only:
+
+        @tool
+        def ingest_document(
+            content_base64: str, filename: str = "", content_type: str = "text/plain"
+        ) -> dict[str, Any]:
+            """Read a document in any language (FHIR JSON/XML, CDA, HL7 v2, text or text-based
+            PDF) into a DRAFT FHIR Bundle. Nothing is stored: a person reviews the draft and
+            imports it through the REST API. Returns counts, warnings and the draft Bundle."""
+            try:
+                raw = base64.b64decode(content_base64, validate=True)
+            except (binascii.Error, ValueError) as exc:
+                raise ToolError("content_base64 is not valid base64") from exc
+            resp = client.post(
+                "/$ingest",
+                content=raw,
+                headers={"Content-Type": content_type, "X-Filename": filename or ""},
+            )
+            if resp.status_code >= 400:
+                raise _fail(resp)
+            bundle = resp.json()
+            kinds: dict[str, int] = {}
+            for e in bundle.get("entry", []):
+                t = e["resource"]["resourceType"]
+                kinds[t] = kinds.get(t, 0) + 1
+            return {
+                "source": resp.headers.get("x-ingest-source"),
+                "language": resp.headers.get("x-ingest-language"),
+                "review": resp.headers.get("x-ingest-review"),
+                "warnings": [
+                    w for w in resp.headers.get("x-conversion-warnings", "").split(" | ") if w
+                ],
+                "resources": kinds,
+                "draft_bundle": bundle,
+            }
 
     @tool
     def deidentified_record(patient_id: str, mode: str = "anonymize") -> dict[str, Any]:

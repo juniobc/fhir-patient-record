@@ -40,6 +40,12 @@ class Settings(BaseSettings):
     #: Key for pseudonymisation (HMAC). Must be set explicitly outside development.
     pseudonym_key: SecretStr = SecretStr("dev-only-pseudonym-key")
 
+    # --- document ingestion -------------------------------------------------
+    ingest_max_bytes: int = 10_000_000
+    #: Free-text/PDF extraction sends the *identifiable* document to the model. Hosted models are
+    #: refused unless the operator opts in (local models such as Ollama are always allowed).
+    ingest_allow_remote_llm: bool = False
+
     @property
     def is_dev_secret(self) -> bool:
         return self.jwt_secret.get_secret_value().startswith("dev-only")
