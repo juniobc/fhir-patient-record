@@ -73,7 +73,9 @@ class Store:
     def _row(self, rtype: str, rid: str, *, lock: bool = False) -> ResourceRow | None:
         stmt = select(ResourceRow).where(ResourceRow.resource_type == rtype, ResourceRow.id == rid)
         if lock:
-            stmt = stmt.with_for_update()
+            # populate_existing: after waiting for the lock, refresh a row the session already
+            # loaded, otherwise the loser of a race compares If-Match against stale state
+            stmt = stmt.with_for_update().execution_options(populate_existing=True)
         return self.session.scalars(stmt).first()
 
     def _patient_id(self, rtype: str, rid: str, resource: dict[str, Any]) -> str | None:

@@ -39,7 +39,9 @@ def upgrade() -> None:
         sa.Column("last_updated", sa.DateTime(), nullable=False),
         sa.Column("data", JSON, nullable=True),
     )
-    op.create_index("ix_fhir_history_time", "fhir_resource_history", ["resource_type", "last_updated"])
+    op.create_index(
+        "ix_fhir_history_time", "fhir_resource_history", ["resource_type", "last_updated"]
+    )
 
     op.create_table(
         "fhir_search_index",
