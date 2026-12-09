@@ -188,9 +188,18 @@ CODE_SYSTEMS: dict[str, dict[str, str]] = {
         "PATRQT": "patient requested",
     },
     V2_0074: {"LAB": "Laboratory", "RAD": "Radiology", "MB": "Microbiology", "PAT": "Pathology"},
-    ACT_REASON: {"TREAT": "treatment", "HPAYMT": "healthcare payment", "BTG": "break the glass",
-                 "HRESCH": "healthcare research", "PATRQT": "patient requested"},
-    CONSENT_SCOPE: {"patient-privacy": "Privacy Consent", "treatment": "Treatment", "research": "Research"},
+    ACT_REASON: {
+        "TREAT": "treatment",
+        "HPAYMT": "healthcare payment",
+        "BTG": "break the glass",
+        "HRESCH": "healthcare research",
+        "PATRQT": "patient requested",
+    },
+    CONSENT_SCOPE: {
+        "patient-privacy": "Privacy Consent",
+        "treatment": "Treatment",
+        "research": "Research",
+    },
     SEC_LABEL: {"N": "normal", "R": "restricted", "V": "very restricted"},
 }
 
@@ -199,9 +208,21 @@ VALUE_SETS: dict[str, dict[str, object]] = {
     "condition-code": {
         "title": "Problem codes (example subset)",
         "include": [SNOMED, ICD10],
-        "only": {SNOMED: ["38341003", "44054006", "195967001", "233604007", "13645005",
-                          "49436004", "84114007", "40930008", "35489007", "22298006",
-                          "1119306007"]},
+        "only": {
+            SNOMED: [
+                "38341003",
+                "44054006",
+                "195967001",
+                "233604007",
+                "13645005",
+                "49436004",
+                "84114007",
+                "40930008",
+                "35489007",
+                "22298006",
+                "1119306007",
+            ]
+        },
     },
     "allergy-substance": {
         "title": "Allergen / substance codes (example subset)",
@@ -231,8 +252,12 @@ VALUE_SETS: dict[str, dict[str, object]] = {
     "ips-section": {
         "title": "IPS section codes",
         "include": [LOINC],
-        "only": {LOINC: ["11450-4", "48765-2", "10160-0", "11369-6", "30954-2", "47519-4", "8716-3"]},
+        "only": {
+            LOINC: ["11450-4", "48765-2", "10160-0", "11369-6", "30954-2", "47519-4", "8716-3"]
+        },
     },
 }
 
-URL_PREFIX = "http://example.org/fhir/ValueSet/"  # demo canonical base (replace in real deployments)
+URL_PREFIX = (
+    "http://example.org/fhir/ValueSet/"  # demo canonical base (replace in real deployments)
+)

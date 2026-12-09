@@ -17,8 +17,12 @@ def post(url, res, full=None, **req):
 def test_transaction_resolves_urn_uuid_including_forward_refs(api):
     obs = obs_doc("urn:uuid:p1")
     obs["subject"] = {"reference": "urn:uuid:p1"}
-    b = tx([post("Observation", obs, "urn:uuid:o1"),            # forward reference to the patient
-            post("Patient", patient_doc(), "urn:uuid:p1")])
+    b = tx(
+        [
+            post("Observation", obs, "urn:uuid:o1"),  # forward reference to the patient
+            post("Patient", patient_doc(), "urn:uuid:p1"),
+        ]
+    )
     r = api.client.post("/", json=b, headers=api.system())
     assert r.status_code == 200, r.text
     out = r.json()
@@ -32,19 +36,29 @@ def test_transaction_resolves_urn_uuid_including_forward_refs(api):
 
 
 def test_transaction_is_atomic(api):
-    good = post("Patient", patient_doc(identifier=[{"system": "urn:t", "value": "atomic"}]), "urn:uuid:p")
+    good = post(
+        "Patient", patient_doc(identifier=[{"system": "urn:t", "value": "atomic"}]), "urn:uuid:p"
+    )
     bad = post("Observation", obs_doc("urn:uuid:p") | {"status": "bogus"}, "urn:uuid:o")
     r = api.client.post("/", json=tx([good, bad]), headers=api.system())
     assert r.status_code == 422 and "entry[" in r.text
-    assert api.client.get("/Patient?identifier=urn:t|atomic", headers=api.system()).json()["total"] == 0
+    assert (
+        api.client.get("/Patient?identifier=urn:t|atomic", headers=api.system()).json()["total"]
+        == 0
+    )
 
 
 def test_transaction_dangling_reference_rolls_back(api):
-    p = post("Patient", patient_doc(identifier=[{"system": "urn:t", "value": "dangling"}]), "urn:uuid:p")
+    p = post(
+        "Patient", patient_doc(identifier=[{"system": "urn:t", "value": "dangling"}]), "urn:uuid:p"
+    )
     o = post("Observation", obs_doc("nope-123"))
     r = api.client.post("/", json=tx([p, o]), headers=api.system())
     assert r.status_code == 422
-    assert api.client.get("/Patient?identifier=urn:t|dangling", headers=api.system()).json()["total"] == 0
+    assert (
+        api.client.get("/Patient?identifier=urn:t|dangling", headers=api.system()).json()["total"]
+        == 0
+    )
 
 
 def test_transaction_conditional_reference_and_if_none_exist(api, make):
@@ -55,10 +69,16 @@ def test_transaction_conditional_reference_and_if_none_exist(api, make):
     assert r.status_code == 200, r.text
     # no match -> error
     o["subject"] = {"reference": "Patient?identifier=urn:t|none"}
-    assert api.client.post("/", json=tx([post("Observation", o)]), headers=api.system()).status_code == 404
+    assert (
+        api.client.post("/", json=tx([post("Observation", o)]), headers=api.system()).status_code
+        == 404
+    )
     # conditional create inside transaction returns 200 for an existing match
-    entry = post("Patient", patient_doc(identifier=[{"system": "urn:t", "value": "cond-ref"}]),
-                 ifNoneExist="identifier=urn:t|cond-ref")
+    entry = post(
+        "Patient",
+        patient_doc(identifier=[{"system": "urn:t", "value": "cond-ref"}]),
+        ifNoneExist="identifier=urn:t|cond-ref",
+    )
     r = api.client.post("/", json=tx([entry]), headers=api.system())
     assert r.json()["entry"][0]["response"]["status"] == "200"
 
@@ -67,7 +87,10 @@ def test_transaction_order_delete_before_post_and_put_get(api, make):
     p = make(patient_doc())
     entries = [
         {"request": {"method": "GET", "url": f"Patient/{p['id']}"}},
-        {"resource": {**p, "gender": "other"}, "request": {"method": "PUT", "url": f"Patient/{p['id']}"}},
+        {
+            "resource": {**p, "gender": "other"},
+            "request": {"method": "PUT", "url": f"Patient/{p['id']}"},
+        },
         {"request": {"method": "GET", "url": "Patient?gender=other"}},
     ]
     r = api.client.post("/", json=tx(entries), headers=api.system())
@@ -80,16 +103,27 @@ def test_transaction_order_delete_before_post_and_put_get(api, make):
 
 def test_transaction_delete_and_circular(api, make):
     p = make(patient_doc())
-    r = api.client.post("/", json=tx([{"request": {"method": "DELETE", "url": f"Patient/{p['id']}"}}]),
-                        headers=api.system())
+    r = api.client.post(
+        "/",
+        json=tx([{"request": {"method": "DELETE", "url": f"Patient/{p['id']}"}}]),
+        headers=api.system(),
+    )
     assert r.json()["entry"][0]["response"]["status"] == "204"
-    a = {"resourceType": "Observation", "status": "final", "code": {"text": "a"},
-         "subject": {"reference": "urn:uuid:p"}, "hasMember": [{"reference": "urn:uuid:b"}],
-         "valueString": "x"}
+    a = {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {"text": "a"},
+        "subject": {"reference": "urn:uuid:p"},
+        "hasMember": [{"reference": "urn:uuid:b"}],
+        "valueString": "x",
+    }
     b = {**a, "hasMember": [{"reference": "urn:uuid:a"}]}
     pat = post("Patient", patient_doc(), "urn:uuid:p")
-    r = api.client.post("/", json=tx([pat, post("Observation", a, "urn:uuid:a"),
-                                      post("Observation", b, "urn:uuid:b")]), headers=api.system())
+    r = api.client.post(
+        "/",
+        json=tx([pat, post("Observation", a, "urn:uuid:a"), post("Observation", b, "urn:uuid:b")]),
+        headers=api.system(),
+    )
     assert r.status_code == 400 and "Circular" in r.text
 
 
@@ -107,10 +141,18 @@ def test_batch_reports_each_entry_independently(api):
 def test_bundle_validation_errors(api):
     h = api.system()
     assert api.client.post("/", json={"resourceType": "Patient"}, headers=h).status_code == 400
-    assert api.client.post("/", json={"resourceType": "Bundle", "type": "collection"},
-                           headers=h).status_code == 400
-    assert api.client.post("/", json=tx([{"request": {"method": "TRACE", "url": "x"}}]),
-                           headers=h).status_code == 400
+    assert (
+        api.client.post(
+            "/", json={"resourceType": "Bundle", "type": "collection"}, headers=h
+        ).status_code
+        == 400
+    )
+    assert (
+        api.client.post(
+            "/", json=tx([{"request": {"method": "TRACE", "url": "x"}}]), headers=h
+        ).status_code
+        == 400
+    )
     r = api.client.post("/", json=tx([{"request": {"method": "GET"}}], "batch"), headers=h)
     assert r.json()["entry"][0]["response"]["status"] == "400"
     r = api.client.post("/", json=tx([post("Observation", patient_doc())], "batch"), headers=h)
@@ -119,9 +161,10 @@ def test_bundle_validation_errors(api):
 
 def test_bundle_size_limit(app, settings):
     from fastapi.testclient import TestClient
+    from tests.conftest import Api
 
     from fhir_ehr.api.app import create_app
-    from tests.conftest import Api
+
     s2 = settings.model_copy(update={"max_bundle_entries": 2})
     a = create_app(s2, create_tables=True)
     with TestClient(a):

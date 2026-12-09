@@ -27,8 +27,9 @@ def seed(patients: int, seed_value: int) -> int:
     done = 0
     with app.state.session_factory() as session:
         store = Store(session, settings)
-        svc = FhirService(Ctx(session, settings, principal, store,
-                              AccessPolicy(session, settings, principal)))
+        svc = FhirService(
+            Ctx(session, settings, principal, store, AccessPolicy(session, settings, principal))
+        )
         process_bundle(svc, reference_bundle())
         session.commit()
         for bundle in generate(patients, seed_value):

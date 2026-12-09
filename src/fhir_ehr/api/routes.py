@@ -6,7 +6,7 @@ import secrets
 from typing import Annotated, Any
 
 import jwt  # noqa: F401  (re-exported for typing of key resolvers)
-from fastapi import APIRouter, Depends, Form, Header, Query, Request, Response
+from fastapi import APIRouter, Depends, Form, Header, Request, Response
 from sqlalchemy import text
 
 from fhir_ehr.api import metadata
@@ -72,6 +72,7 @@ def _write_response(request: Request, s: Stored, base_url: str) -> Response:
 
 # ------------------------------------------------------------------ open endpoints
 
+
 @router.get("/metadata", tags=["Server"], summary="CapabilityStatement")
 def get_metadata(request: Request) -> Response:
     return fhir_response(metadata.capability_statement(request.app.state.settings))
@@ -81,7 +82,8 @@ def get_metadata(request: Request) -> Response:
 def smart_config(request: Request) -> Response:
     return Response(
         content=__import__("json").dumps(metadata.smart_configuration(request.app.state.settings)),
-        media_type="application/json")
+        media_type="application/json",
+    )
 
 
 @router.get("/health", tags=["Server"], summary="Liveness")
@@ -98,9 +100,13 @@ def ready(request: Request) -> dict[str, str]:
 
 @router.post("/auth/token", tags=["Auth"], summary="Demo token endpoint (development only)")
 def token_endpoint(
-    request: Request, grant_type: Annotated[str, Form()], password: Annotated[str, Form()] = "",
-    username: Annotated[str, Form()] = "", client_id: Annotated[str, Form()] = "",
-    client_secret: Annotated[str, Form()] = "", scope: Annotated[str, Form()] = "",
+    request: Request,
+    grant_type: Annotated[str, Form()],
+    password: Annotated[str, Form()] = "",
+    username: Annotated[str, Form()] = "",
+    client_id: Annotated[str, Form()] = "",
+    client_secret: Annotated[str, Form()] = "",
+    scope: Annotated[str, Form()] = "",
     patient: Annotated[str, Form()] = "",
 ) -> Response:
     settings = request.app.state.settings
@@ -124,41 +130,58 @@ def token_endpoint(
             return _oauth_error("invalid_request", 400, "patient launch context required")
         with request.app.state.session_factory() as session:
             from fhir_ehr.db import ResourceRow
+
             row = session.get(ResourceRow, ("Patient", patient))
             if row is None or row.deleted:
                 return _oauth_error("invalid_request", 400, "unknown patient")
         patient_id = patient
     requested = scope.split() or DEFAULT_SCOPE[user.context].split()
-    granted = [s for s in requested
-               if not is_resource_scope(s) or s.startswith(f"{user.context}/")]
+    granted = [s for s in requested if not is_resource_scope(s) or s.startswith(f"{user.context}/")]
     token, ttl = issue_token(
-        settings, subject=user.username, roles=list(user.roles), scope=" ".join(granted),
-        patient=patient_id, practitioner=user.practitioner, organization=user.organization)
-    body: dict[str, Any] = {"access_token": token, "token_type": "Bearer", "expires_in": ttl,
-                            "scope": " ".join(granted)}
+        settings,
+        subject=user.username,
+        roles=list(user.roles),
+        scope=" ".join(granted),
+        patient=patient_id,
+        practitioner=user.practitioner,
+        organization=user.organization,
+    )
+    body: dict[str, Any] = {
+        "access_token": token,
+        "token_type": "Bearer",
+        "expires_in": ttl,
+        "scope": " ".join(granted),
+    }
     if patient_id:
         body["patient"] = patient_id
-    return Response(content=__import__("json").dumps(body), media_type="application/json",
-                    headers={"Cache-Control": "no-store"})
+    return Response(
+        content=__import__("json").dumps(body),
+        media_type="application/json",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 def _oauth_error(code: str, status: int, desc: str | None = None) -> Response:
     body = {"error": code, **({"error_description": desc} if desc else {})}
-    return Response(content=__import__("json").dumps(body), status_code=status,
-                    media_type="application/json")
+    return Response(
+        content=__import__("json").dumps(body), status_code=status, media_type="application/json"
+    )
 
 
 # -------------------------------------------------------------------- terminology
 
+
 @router.get("/ValueSet/$expand", tags=["Terminology"], summary="Expand a value set")
-def vs_expand(url: str | None = None, filter: str | None = None) -> Response:  # noqa: A002
+def vs_expand(url: str | None = None, filter: str | None = None) -> Response:
     vs_id = terminology.vs_id_from_url(url or "")
     if vs_id is None:
         raise not_found("ValueSet", url or "")
     return fhir_response(terminology.expand(vs_id, filter))
 
 
-@router.get("/ValueSet/$validate-code", tags=["Terminology"], summary="Validate a code in a value set")
+@router.get(
+    "/ValueSet/$validate-code", tags=["Terminology"], summary="Validate a code in a value set"
+)
 def vs_validate(url: str, code: str, system: str | None = None) -> Response:
     vs_id = terminology.vs_id_from_url(url)
     if vs_id is None:
@@ -175,9 +198,15 @@ def cs_lookup(system: str, code: str) -> Response:
     display = terminology.lookup(system, code)
     if display is None:
         raise not_found("CodeSystem", f"{system}|{code}")
-    return fhir_response({"resourceType": "Parameters", "parameter": [
-        {"name": "name", "valueString": system},
-        {"name": "display", "valueString": display}]})
+    return fhir_response(
+        {
+            "resourceType": "Parameters",
+            "parameter": [
+                {"name": "name", "valueString": system},
+                {"name": "display", "valueString": display},
+            ],
+        }
+    )
 
 
 @router.get("/ValueSet/{vs_id}", tags=["Terminology"], summary="Read a value set definition")
@@ -189,19 +218,34 @@ def vs_read(vs_id: str) -> Response:
 
 # ------------------------------------------------------------- patient operations
 
+
 @router.get("/Patient/{pid}/$everything", tags=["Patient"], summary="Patient compartment")
-def everything(pid: str, request: Request, who: Auth, _count: int = 100, _offset: int = 0,
-               _type: str | None = None, _since: str | None = None) -> Response:
+def everything(
+    pid: str,
+    request: Request,
+    who: Auth,
+    _count: int = 100,
+    _offset: int = 0,
+    _type: str | None = None,
+    _since: str | None = None,
+) -> Response:
     types = [t for t in (_type or "").split(",") if t] or None
-    bundle = operate(request, who, "operation", "Patient",
-                     lambda svc: svc.everything(pid, types=types, since=_since, count=_count,
-                                                offset=_offset),
-                     target=("Patient", pid))
+    bundle = operate(
+        request,
+        who,
+        "operation",
+        "Patient",
+        lambda svc: svc.everything(pid, types=types, since=_since, count=_count, offset=_offset),
+        target=("Patient", pid),
+    )
     return fhir_response(bundle)
 
 
-@router.get("/Patient/{pid}/$summary", tags=["Patient"],
-            summary="International Patient Summary (IPS) document")
+@router.get(
+    "/Patient/{pid}/$summary",
+    tags=["Patient"],
+    summary="International Patient Summary (IPS) document",
+)
 def summary(pid: str, request: Request, who: Auth) -> Response:
     base = request.app.state.settings.base_url
 
@@ -209,32 +253,44 @@ def summary(pid: str, request: Request, who: Auth) -> Response:
         docs = svc.compartment_documents(pid, "summary")
         return build_ips(docs, pid, base)
 
-    return fhir_response(operate(request, who, "operation", "Patient", run, target=("Patient", pid)))
+    return fhir_response(
+        operate(request, who, "operation", "Patient", run, target=("Patient", pid))
+    )
 
 
-@router.get("/Patient/{pid}/$deidentify", tags=["Patient"],
-            summary="De-identified (pseudonymised or anonymised) copy of the record")
-def deidentify(pid: str, request: Request, who: Auth,
-               mode: str = "pseudonymize") -> Response:
+@router.get(
+    "/Patient/{pid}/$deidentify",
+    tags=["Patient"],
+    summary="De-identified (pseudonymised or anonymised) copy of the record",
+)
+def deidentify(pid: str, request: Request, who: Auth, mode: str = "pseudonymize") -> Response:
     if mode not in ("pseudonymize", "anonymize"):
         raise invalid("mode must be 'pseudonymize' or 'anonymize'")
     settings = request.app.state.settings
 
     def run(svc: Any) -> dict[str, Any]:
         docs = svc.compartment_documents(pid, "deidentify")
-        deid = Deidentifier(settings.pseudonym_key.get_secret_value().encode(),
-                            mode)  # type: ignore[arg-type]
+        deid = Deidentifier(settings.pseudonym_key.get_secret_value().encode(), mode)  # type: ignore[arg-type]
         out = deid.deidentify_documents(docs, pid)
-        return {"resourceType": "Bundle", "type": "collection",
-                "entry": [{"resource": r} for r in out]}
+        return {
+            "resourceType": "Bundle",
+            "type": "collection",
+            "entry": [{"resource": r} for r in out],
+        }
 
-    return fhir_response(operate(request, who, "operation", "Patient", run, target=("Patient", pid)))
+    return fhir_response(
+        operate(request, who, "operation", "Patient", run, target=("Patient", pid))
+    )
 
 
 # ------------------------------------------------------------------------ conversion
 
-@router.post("/$convert-hl7v2", tags=["Mapping"],
-             summary="Convert an HL7 v2 ADT^A01 / ORU^R01 message to a FHIR transaction Bundle")
+
+@router.post(
+    "/$convert-hl7v2",
+    tags=["Mapping"],
+    summary="Convert an HL7 v2 ADT^A01 / ORU^R01 message to a FHIR transaction Bundle",
+)
 async def convert_hl7v2(request: Request, who: Auth) -> Response:
     """Stateless: nothing is stored. POST the raw message as ``text/plain``; process the
     returned Bundle with ``POST /`` to import it."""
@@ -251,13 +307,19 @@ async def convert_hl7v2(request: Request, who: Auth) -> Response:
     return resp
 
 
-@router.post("/$convert-legacy-csv", tags=["Mapping"],
-             summary="Convert legacy patients/exams CSV (semicolon separated) to a Bundle")
+@router.post(
+    "/$convert-legacy-csv",
+    tags=["Mapping"],
+    summary="Convert legacy patients/exams CSV (semicolon separated) to a Bundle",
+)
 def convert_legacy_csv(who: Auth, body: Body) -> Response:
     if not who.has_role("clinician", "system"):
         raise FhirError(403, "forbidden", "Conversion requires a clinician or system role")
-    if not isinstance(body, dict) or not isinstance(body.get("patients"), str) \
-            or not isinstance(body.get("exams"), str):
+    if (
+        not isinstance(body, dict)
+        or not isinstance(body.get("patients"), str)
+        or not isinstance(body.get("exams"), str)
+    ):
         raise invalid('Body must be {"patients": "<csv>", "exams": "<csv>"}')
     bundle, warnings = legacy_csv.convert(body["patients"], body["exams"])
     resp = fhir_response(bundle)
@@ -268,6 +330,7 @@ def convert_legacy_csv(who: Auth, body: Body) -> Response:
 
 # ------------------------------------------------------------------------- system
 
+
 @router.post("/", tags=["Bundle"], summary="Process a batch or transaction Bundle")
 def post_bundle(request: Request, who: Auth, body: Body) -> Response:
     if not isinstance(body, dict) or body.get("resourceType") != "Bundle":
@@ -277,50 +340,94 @@ def post_bundle(request: Request, who: Auth, body: Body) -> Response:
 
 
 @router.get("/_history", tags=["History"], summary="System-wide history")
-def system_history(request: Request, who: Auth, _count: int = 20, _offset: int = 0,
-                   _since: str | None = None) -> Response:
-    return fhir_response(operate(request, who, "history", None, lambda svc: svc.history(
-        None, None, since=_since, count=_count, offset=_offset)))
+def system_history(
+    request: Request, who: Auth, _count: int = 20, _offset: int = 0, _since: str | None = None
+) -> Response:
+    return fhir_response(
+        operate(
+            request,
+            who,
+            "history",
+            None,
+            lambda svc: svc.history(None, None, since=_since, count=_count, offset=_offset),
+        )
+    )
 
 
 @router.get("/{rtype}/_history", tags=["History"], summary="Type history")
-def type_history(rtype: str, request: Request, who: Auth, _count: int = 20, _offset: int = 0,
-                 _since: str | None = None) -> Response:
+def type_history(
+    rtype: str,
+    request: Request,
+    who: Auth,
+    _count: int = 20,
+    _offset: int = 0,
+    _since: str | None = None,
+) -> Response:
     _check_type(rtype)
-    return fhir_response(operate(request, who, "history", rtype, lambda svc: svc.history(
-        rtype, None, since=_since, count=_count, offset=_offset)))
+    return fhir_response(
+        operate(
+            request,
+            who,
+            "history",
+            rtype,
+            lambda svc: svc.history(rtype, None, since=_since, count=_count, offset=_offset),
+        )
+    )
 
 
 @router.get("/{rtype}/{rid}/_history", tags=["History"], summary="Instance history")
-def instance_history(rtype: str, rid: str, request: Request, who: Auth, _count: int = 20,
-                     _offset: int = 0, _since: str | None = None) -> Response:
+def instance_history(
+    rtype: str,
+    rid: str,
+    request: Request,
+    who: Auth,
+    _count: int = 20,
+    _offset: int = 0,
+    _since: str | None = None,
+) -> Response:
     _check_type(rtype)
-    return fhir_response(operate(
-        request, who, "history", rtype,
-        lambda svc: svc.history(rtype, rid, since=_since, count=_count, offset=_offset),
-        target=(rtype, rid)))
+    return fhir_response(
+        operate(
+            request,
+            who,
+            "history",
+            rtype,
+            lambda svc: svc.history(rtype, rid, since=_since, count=_count, offset=_offset),
+            target=(rtype, rid),
+        )
+    )
 
 
 @router.get("/{rtype}/{rid}/_history/{vid}", tags=["History"], summary="Read a specific version")
 def vread(rtype: str, rid: str, vid: int, request: Request, who: Auth) -> Response:
     _check_type(rtype)
-    s = operate(request, who, "vread", rtype, lambda svc: svc.vread(rtype, rid, vid),
-                target=(rtype, rid))
+    s = operate(
+        request, who, "vread", rtype, lambda svc: svc.vread(rtype, rid, vid), target=(rtype, rid)
+    )
     return fhir_response(s.resource, 200, resource_headers(s))
 
 
 # ------------------------------------------------------------------- type level
 
+
 @router.get("/{rtype}", tags=["Resources"], summary="Search")
-def search(rtype: str, request: Request, who: Auth,
-           prefer: Annotated[str | None, Header()] = None) -> Response:
+def search(
+    rtype: str, request: Request, who: Auth, prefer: Annotated[str | None, Header()] = None
+) -> Response:
     _check_type(rtype)
     q = request.url.query
     lenient = prefer is not None and "handling=lenient" in prefer
     pairs = _pairs(request)
-    return fhir_response(operate(
-        request, who, "search", rtype,
-        lambda svc: svc.search(rtype, pairs, self_query=q, lenient=lenient), query=q))
+    return fhir_response(
+        operate(
+            request,
+            who,
+            "search",
+            rtype,
+            lambda svc: svc.search(rtype, pairs, self_query=q, lenient=lenient),
+            query=q,
+        )
+    )
 
 
 @router.post("/{rtype}/_search", tags=["Resources"], summary="Search (form-encoded POST)")
@@ -329,19 +436,34 @@ async def search_post(rtype: str, request: Request, who: Auth) -> Response:
     form = await request.form()
     pairs = [(k, str(v)) for k, v in form.multi_items()] + _pairs(request)
     from urllib.parse import urlencode
+
     q = urlencode(pairs)
-    return fhir_response(operate(request, who, "search", rtype,
-                                 lambda svc: svc.search(rtype, pairs, self_query=q), query=q))
+    return fhir_response(
+        operate(
+            request,
+            who,
+            "search",
+            rtype,
+            lambda svc: svc.search(rtype, pairs, self_query=q),
+            query=q,
+        )
+    )
 
 
 @router.post("/{rtype}", tags=["Resources"], summary="Create", status_code=201)
-def create(rtype: str, request: Request, who: Auth, body: Body,
-           if_none_exist: Annotated[str | None, Header(alias="If-None-Exist")] = None) -> Response:
+def create(
+    rtype: str,
+    request: Request,
+    who: Auth,
+    body: Body,
+    if_none_exist: Annotated[str | None, Header(alias="If-None-Exist")] = None,
+) -> Response:
     _check_type(rtype)
     if not isinstance(body, dict) or body.get("resourceType") != rtype:
         raise invalid(f"Body must be a {rtype} resource", ["resourceType"])
-    s = operate(request, who, "create", rtype,
-                lambda svc: svc.create(body, if_none_exist=if_none_exist))
+    s = operate(
+        request, who, "create", rtype, lambda svc: svc.create(body, if_none_exist=if_none_exist)
+    )
     return _write_response(request, s, request.app.state.settings.base_url)
 
 
@@ -353,8 +475,9 @@ def conditional_update(rtype: str, request: Request, who: Auth, body: Body) -> R
         raise invalid("Conditional update needs search parameters (or use PUT [type]/[id])")
     if not isinstance(body, dict) or body.get("resourceType") != rtype:
         raise invalid(f"Body must be a {rtype} resource", ["resourceType"])
-    s = operate(request, who, "update", rtype, lambda svc: svc.update_conditional(rtype, q, body),
-                query=q)
+    s = operate(
+        request, who, "update", rtype, lambda svc: svc.update_conditional(rtype, q, body), query=q
+    )
     return _write_response(request, s, request.app.state.settings.base_url)
 
 
@@ -370,47 +493,90 @@ def conditional_delete(rtype: str, request: Request, who: Auth) -> Response:
 
 # ----------------------------------------------------------------- instance level
 
+
 @router.get("/{rtype}/{rid}", tags=["Resources"], summary="Read")
-def read(rtype: str, rid: str, request: Request, who: Auth,
-         if_none_match: Annotated[str | None, Header(alias="If-None-Match")] = None) -> Response:
+def read(
+    rtype: str,
+    rid: str,
+    request: Request,
+    who: Auth,
+    if_none_match: Annotated[str | None, Header(alias="If-None-Match")] = None,
+) -> Response:
     _check_type(rtype)
-    s = operate(request, who, "read", rtype, lambda svc: svc.read(rtype, rid),
-                target=(rtype, rid))
+    s = operate(request, who, "read", rtype, lambda svc: svc.read(rtype, rid), target=(rtype, rid))
     headers = resource_headers(s)
     if if_none_match and if_none_match.strip() == s.etag:
         return Response(status_code=304, headers=headers)
     return fhir_response(s.resource, 200, headers)
 
 
-@router.put("/{rtype}/{rid}", tags=["Resources"], summary="Update (If-Match for optimistic locking)")
-def update(rtype: str, rid: str, request: Request, who: Auth, body: Body,
-           if_match: Annotated[str | None, Header(alias="If-Match")] = None) -> Response:
+@router.put(
+    "/{rtype}/{rid}", tags=["Resources"], summary="Update (If-Match for optimistic locking)"
+)
+def update(
+    rtype: str,
+    rid: str,
+    request: Request,
+    who: Auth,
+    body: Body,
+    if_match: Annotated[str | None, Header(alias="If-Match")] = None,
+) -> Response:
     _check_type(rtype)
     if not isinstance(body, dict):
         raise invalid("Body must be a JSON object")
-    s = operate(request, who, "update", rtype,
-                lambda svc: svc.update(rtype, rid, body, if_match=if_match), target=(rtype, rid))
+    s = operate(
+        request,
+        who,
+        "update",
+        rtype,
+        lambda svc: svc.update(rtype, rid, body, if_match=if_match),
+        target=(rtype, rid),
+    )
     return _write_response(request, s, request.app.state.settings.base_url)
 
 
 @router.patch("/{rtype}/{rid}", tags=["Resources"], summary="JSON Patch (RFC 6902)")
-def patch(rtype: str, rid: str, request: Request, who: Auth, body: Body,
-          if_match: Annotated[str | None, Header(alias="If-Match")] = None) -> Response:
+def patch(
+    rtype: str,
+    rid: str,
+    request: Request,
+    who: Auth,
+    body: Body,
+    if_match: Annotated[str | None, Header(alias="If-Match")] = None,
+) -> Response:
     _check_type(rtype)
     if not isinstance(body, list):
         raise invalid("PATCH body must be a JSON Patch array (application/json-patch+json)")
-    s = operate(request, who, "update", rtype,
-                lambda svc: svc.patch(rtype, rid, body, if_match=if_match), target=(rtype, rid))
+    s = operate(
+        request,
+        who,
+        "update",
+        rtype,
+        lambda svc: svc.patch(rtype, rid, body, if_match=if_match),
+        target=(rtype, rid),
+    )
     return _write_response(request, s, request.app.state.settings.base_url)
 
 
-@router.delete("/{rtype}/{rid}", tags=["Resources"], summary="Delete (soft; history is kept)",
-               status_code=204)
-def delete(rtype: str, rid: str, request: Request, who: Auth,
-           if_match: Annotated[str | None, Header(alias="If-Match")] = None) -> Response:
+@router.delete(
+    "/{rtype}/{rid}", tags=["Resources"], summary="Delete (soft; history is kept)", status_code=204
+)
+def delete(
+    rtype: str,
+    rid: str,
+    request: Request,
+    who: Auth,
+    if_match: Annotated[str | None, Header(alias="If-Match")] = None,
+) -> Response:
     _check_type(rtype)
-    operate(request, who, "delete", rtype, lambda svc: svc.delete(rtype, rid, if_match=if_match),
-            target=(rtype, rid))
+    operate(
+        request,
+        who,
+        "delete",
+        rtype,
+        lambda svc: svc.delete(rtype, rid, if_match=if_match),
+        target=(rtype, rid),
+    )
     return Response(status_code=204)
 
 
@@ -421,5 +587,13 @@ def compartment_search(pid: str, rtype: str, request: Request, who: Auth) -> Res
     param = "patient" if rtype != "Patient" else "_id"
     pairs = [*_pairs(request), (param, pid)]
     q = request.url.query
-    return fhir_response(operate(request, who, "search", rtype,
-                                 lambda svc: svc.search(rtype, pairs, self_query=q), query=q))
+    return fhir_response(
+        operate(
+            request,
+            who,
+            "search",
+            rtype,
+            lambda svc: svc.search(rtype, pairs, self_query=q),
+            query=q,
+        )
+    )

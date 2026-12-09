@@ -24,19 +24,25 @@ FHIR_JSON = "application/fhir+json; charset=utf-8"
 T = TypeVar("T")
 
 
-def fhir_response(body: dict[str, Any] | None, status: int = 200,
-                  headers: dict[str, str] | None = None) -> Response:
+def fhir_response(
+    body: dict[str, Any] | None, status: int = 200, headers: dict[str, str] | None = None
+) -> Response:
     content = b"" if body is None else json.dumps(body, ensure_ascii=False).encode()
-    resp = Response(content=content, status_code=status,
-                    media_type=None if body is None else FHIR_JSON)
+    resp = Response(
+        content=content, status_code=status, media_type=None if body is None else FHIR_JSON
+    )
     for k, v in (headers or {}).items():
         resp.headers[k] = v
     return resp
 
 
 def resource_headers(s: Stored) -> dict[str, str]:
-    return {"ETag": s.etag, "Last-Modified": format_datetime(s.last_updated.replace(
-        tzinfo=__import__("datetime").timezone.utc), usegmt=True)}
+    return {
+        "ETag": s.etag,
+        "Last-Modified": format_datetime(
+            s.last_updated.replace(tzinfo=__import__("datetime").timezone.utc), usegmt=True
+        ),
+    }
 
 
 async def json_body(request: Request) -> Any:
@@ -53,8 +59,12 @@ def get_principal(request: Request) -> Principal:
     settings: Settings = request.app.state.settings
     ip = request.client.host if request.client else None
     if settings.auth_mode == "disabled":
-        p = Principal("dev-anonymous", frozenset({"system", "clinician"}),
-                      parse_scopes("system/*.cruds user/*.cruds"), client_ip=ip)
+        p = Principal(
+            "dev-anonymous",
+            frozenset({"system", "clinician"}),
+            parse_scopes("system/*.cruds user/*.cruds"),
+            client_ip=ip,
+        )
     else:
         auth = request.headers.get("authorization", "")
         scheme, _, token = auth.partition(" ")
@@ -69,8 +79,13 @@ def get_principal(request: Request) -> Principal:
 
 
 def operate(
-    request: Request, principal: Principal, interaction: str, rtype: str | None,
-    fn: Callable[[FhirService], T], *, query: str | None = None,
+    request: Request,
+    principal: Principal,
+    interaction: str,
+    rtype: str | None,
+    fn: Callable[[FhirService], T],
+    *,
+    query: str | None = None,
     target: tuple[str, str] | None = None,
 ) -> T:
     """Run ``fn`` in one transaction; the success audit event is written in that same
@@ -84,8 +99,15 @@ def operate(
         policy = AccessPolicy(session, settings, principal)
         ctx = Ctx(session, settings, principal, store, policy)
         result = fn(FhirService(ctx))
-        auditor.record(session, principal, interaction=interaction, rtype=rtype,
-                       touched=ctx.touched, query=query, break_glass=policy.break_glass_used)
+        auditor.record(
+            session,
+            principal,
+            interaction=interaction,
+            rtype=rtype,
+            touched=ctx.touched,
+            query=query,
+            break_glass=policy.break_glass_used,
+        )
         session.commit()
         return result
     except Exception as exc:
@@ -97,16 +119,30 @@ def operate(
         session.close()
 
 
-def _audit_failure(app: Any, principal: Principal, interaction: str, rtype: str | None,
-                   query: str | None, target: tuple[str, str] | None, exc: FhirError) -> None:
+def _audit_failure(
+    app: Any,
+    principal: Principal,
+    interaction: str,
+    rtype: str | None,
+    query: str | None,
+    target: tuple[str, str] | None,
+    exc: FhirError,
+) -> None:
     s2: Session = app.state.session_factory()
     try:
         touched = [Touched(target[0], target[1], None)] if target else []
         app.state.auditor.record(
-            s2, principal, interaction=interaction, rtype=rtype, touched=touched, query=query,
-            outcome="4" if exc.status < 500 else "8", outcome_desc=f"{exc.status} {exc.code}")
+            s2,
+            principal,
+            interaction=interaction,
+            rtype=rtype,
+            touched=touched,
+            query=query,
+            outcome="4" if exc.status < 500 else "8",
+            outcome_desc=f"{exc.status} {exc.code}",
+        )
         s2.commit()
-    except Exception:  # noqa: BLE001  (never mask the original error)
+    except Exception:
         s2.rollback()
     finally:
         s2.close()

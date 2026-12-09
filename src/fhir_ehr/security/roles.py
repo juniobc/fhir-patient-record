@@ -14,17 +14,18 @@ WRITE_ACTIONS = ("create", "update", "delete")
 #: role -> action -> allowed types
 ROLE_MATRIX: dict[str, dict[str, frozenset[str]]] = {
     "clinician": {
-        **{a: CLINICAL | REFERENCE_DATA for a in READ_ACTIONS},
+        **dict.fromkeys(READ_ACTIONS, CLINICAL | REFERENCE_DATA),
         **{a: (CLINICAL | {"Consent"}) - {"Provenance"} for a in WRITE_ACTIONS},
     },
     "patient": {
         **{a: (CLINICAL | REFERENCE_DATA | {"AuditEvent"}) for a in READ_ACTIONS},
-        "create": frozenset({"Consent"}), "update": frozenset({"Consent"}),
+        "create": frozenset({"Consent"}),
+        "update": frozenset({"Consent"}),
         "delete": frozenset(),
     },
     "admin": {  # administrates reference data and reads the audit trail; no clinical data
         **{a: REFERENCE_DATA | {"AuditEvent"} for a in READ_ACTIONS},
-        **{a: REFERENCE_DATA for a in WRITE_ACTIONS},
+        **dict.fromkeys(WRITE_ACTIONS, REFERENCE_DATA),
     },
     "auditor": {
         **{a: frozenset({"AuditEvent", "Provenance"}) for a in READ_ACTIONS},
@@ -35,7 +36,7 @@ ROLE_MATRIX: dict[str, dict[str, frozenset[str]]] = {
     },
     "system": {  # integrations / importers
         **{a: ALL | {"AuditEvent"} for a in READ_ACTIONS},
-        **{a: ALL for a in WRITE_ACTIONS},
+        **dict.fromkeys(WRITE_ACTIONS, ALL),
     },
 }
 

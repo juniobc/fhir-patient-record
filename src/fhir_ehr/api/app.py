@@ -30,8 +30,12 @@ Responses are `application/fhir+json`; errors are `OperationOutcome`.
 """
 
 
-def create_app(settings: Settings | None = None, *, key_resolver: KeyResolver | None = None,
-               create_tables: bool = False) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    *,
+    key_resolver: KeyResolver | None = None,
+    create_tables: bool = False,
+) -> FastAPI:
     settings = settings or get_settings()
 
     @asynccontextmanager
@@ -41,8 +45,13 @@ def create_app(settings: Settings | None = None, *, key_resolver: KeyResolver | 
         yield
         app.state.engine.dispose()
 
-    app = FastAPI(title="fhir-patient-record", version=__version__, description=DESCRIPTION,
-                  lifespan=lifespan, license_info={"name": "MIT"})
+    app = FastAPI(
+        title="fhir-patient-record",
+        version=__version__,
+        description=DESCRIPTION,
+        lifespan=lifespan,
+        license_info={"name": "MIT"},
+    )
     engine = make_engine(settings.database_url)
     app.state.settings = settings
     app.state.engine = engine
@@ -67,8 +76,9 @@ def create_app(settings: Settings | None = None, *, key_resolver: KeyResolver | 
     @app.exception_handler(StarletteHTTPException)
     async def _http(_: Request, exc: StarletteHTTPException) -> Response:
         code = {404: "not-found", 405: "not-supported"}.get(exc.status_code, "processing")
-        return fhir_response(FhirError(exc.status_code, code, str(exc.detail)).outcome(),
-                             exc.status_code)
+        return fhir_response(
+            FhirError(exc.status_code, code, str(exc.detail)).outcome(), exc.status_code
+        )
 
     @app.exception_handler(Exception)
     async def _unexpected(_: Request, exc: Exception) -> Response:

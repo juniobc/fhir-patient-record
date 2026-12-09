@@ -84,8 +84,11 @@ class Store:
                 node = resource.get(path)
                 nodes = node if isinstance(node, list) else [node]
                 for n in nodes:
-                    sr = split_reference(n["reference"]) if isinstance(n, dict) and \
-                        isinstance(n.get("reference"), str) else None
+                    sr = (
+                        split_reference(n["reference"])
+                        if isinstance(n, dict) and isinstance(n.get("reference"), str)
+                        else None
+                    )
                     if sr and sr[0] == "Patient":
                         return sr[1]
             return None
@@ -112,7 +115,9 @@ class Store:
             ref = container[key]
             if ref.startswith(("#", "urn:")) or "?" in ref:
                 continue
-            if ref.startswith(("http://", "https://")) and not ref.startswith(self.settings.base_url):
+            if ref.startswith(("http://", "https://")) and not ref.startswith(
+                self.settings.base_url
+            ):
                 continue
             sr = split_reference(ref)
             if sr and sr[0] in R.SUPPORTED_TYPES:
@@ -128,9 +133,12 @@ class Store:
             if row is None or row.deleted:
                 missing.append(f"{t}/{i}")
         if missing:
-            raise FhirError(422, "processing",
-                            f"{owner} references resource(s) that do not exist: {', '.join(missing)}",
-                            expression=[owner])
+            raise FhirError(
+                422,
+                "processing",
+                f"{owner} references resource(s) that do not exist: {', '.join(missing)}",
+                expression=[owner],
+            )
 
     def flush_integrity(self) -> None:
         """Verify references collected while ``defer_integrity`` was on (transactions)."""
@@ -140,21 +148,42 @@ class Store:
             self._check_refs(owner, refs)
 
     def _reindex(self, rtype: str, rid: str, resource: dict[str, Any] | None) -> None:
-        self.session.execute(delete(SearchIndexRow).where(
-            SearchIndexRow.resource_type == rtype, SearchIndexRow.resource_id == rid))
+        self.session.execute(
+            delete(SearchIndexRow).where(
+                SearchIndexRow.resource_type == rtype, SearchIndexRow.resource_id == rid
+            )
+        )
         if resource is None:
             return
         rows = []
         for e in searchparams.extract(rtype, resource):
-            rows.append(SearchIndexRow(
-                resource_type=rtype, resource_id=rid, param=e.param, system=e.system,
-                code=e.code, text=e.text, text_norm=searchparams.normalise_text(e.text) if e.text else None,
-                date_low=e.date_low, date_high=e.date_high, num=e.num,
-                ref_type=e.ref_type, ref_id=e.ref_id))
+            rows.append(
+                SearchIndexRow(
+                    resource_type=rtype,
+                    resource_id=rid,
+                    param=e.param,
+                    system=e.system,
+                    code=e.code,
+                    text=e.text,
+                    text_norm=searchparams.normalise_text(e.text) if e.text else None,
+                    date_low=e.date_low,
+                    date_high=e.date_high,
+                    num=e.num,
+                    ref_type=e.ref_type,
+                    ref_id=e.ref_id,
+                )
+            )
         self.session.add_all(rows)
 
-    def _save(self, rtype: str, rid: str, resource: dict[str, Any], *, method: str,
-              existing: ResourceRow | None) -> Stored:
+    def _save(
+        self,
+        rtype: str,
+        rid: str,
+        resource: dict[str, Any],
+        *,
+        method: str,
+        existing: ResourceRow | None,
+    ) -> Stored:
         now = utcnow()
         version = (existing.version_id + 1) if existing else 1
         doc = copy.deepcopy(resource)
@@ -164,17 +193,33 @@ class Store:
         meta["lastUpdated"] = fhir_instant(now)
         patient_id = self._patient_id(rtype, rid, doc)
         if existing is None:
-            self.session.add(ResourceRow(resource_type=rtype, id=rid, version_id=version,
-                                         last_updated=now, deleted=False, patient_id=patient_id,
-                                         data=doc))
+            self.session.add(
+                ResourceRow(
+                    resource_type=rtype,
+                    id=rid,
+                    version_id=version,
+                    last_updated=now,
+                    deleted=False,
+                    patient_id=patient_id,
+                    data=doc,
+                )
+            )
         else:
             existing.version_id = version
             existing.last_updated = now
             existing.deleted = False
             existing.patient_id = patient_id
             existing.data = doc
-        self.session.add(HistoryRow(resource_type=rtype, id=rid, version_id=version, method=method,
-                                    last_updated=now, data=doc))
+        self.session.add(
+            HistoryRow(
+                resource_type=rtype,
+                id=rid,
+                version_id=version,
+                method=method,
+                last_updated=now,
+                data=doc,
+            )
+        )
         try:
             self.session.flush()
         except IntegrityError as exc:
@@ -202,8 +247,9 @@ class Store:
                 s.created = False
                 return s
             if len(matches) > 1:
-                raise FhirError(412, "multiple-matches",
-                                f"Conditional create matched {len(matches)} resources")
+                raise FhirError(
+                    412, "multiple-matches", f"Conditional create matched {len(matches)} resources"
+                )
         warnings = self._validate(resource)
         rid = str(uuid.uuid4())
         refs = self._refs(resource)
@@ -225,8 +271,9 @@ class Store:
     def patient_id_of(self, rtype: str, rid: str, resource: dict[str, Any]) -> str | None:
         return self._patient_id(rtype, rid, resource)
 
-    def update(self, rtype: str, rid: str, resource: dict[str, Any], *,
-               if_match: str | None = None) -> Stored:
+    def update(
+        self, rtype: str, rid: str, resource: dict[str, Any], *, if_match: str | None = None
+    ) -> Stored:
         self._check_type(rtype)
         if resource.get("resourceType") != rtype:
             raise invalid(f"Body resourceType must be {rtype}", ["resourceType"])
@@ -240,16 +287,22 @@ class Store:
             if expected is None and self.settings.require_if_match:
                 raise FhirError(428, "processing", "If-Match header is required for updates")
             if expected is not None and expected != existing.version_id:
-                raise FhirError(412, "conflict",
-                                f"Version mismatch: current is {existing.version_id}, "
-                                f"If-Match was {expected}")
+                raise FhirError(
+                    412,
+                    "conflict",
+                    f"Version mismatch: current is {existing.version_id}, If-Match was {expected}",
+                )
         elif expected is not None and existing is not None:
             raise FhirError(412, "conflict", "Resource is deleted")
         if existing is None and not self.settings.allow_update_as_create:
             raise not_found(rtype, rid)
         warnings = self._validate(resource)
-        if existing is not None and not existing.deleted and existing.data is not None \
-                and _strip_meta(existing.data) == _strip_meta({**resource, "id": rid}):
+        if (
+            existing is not None
+            and not existing.deleted
+            and existing.data is not None
+            and _strip_meta(existing.data) == _strip_meta({**resource, "id": rid})
+        ):
             s = Stored(existing.data, existing.version_id, existing.last_updated, unchanged=True)
             s.warnings = [w for w in warnings if w["severity"] != "error"]
             return s
@@ -295,25 +348,42 @@ class Store:
             self.session.flush()
             referrers = self.session.execute(
                 select(SearchIndexRow.resource_type, SearchIndexRow.resource_id)
-                .join(ResourceRow, (ResourceRow.resource_type == SearchIndexRow.resource_type)
-                      & (ResourceRow.id == SearchIndexRow.resource_id))
-                .where(SearchIndexRow.ref_type == rtype, SearchIndexRow.ref_id == rid,
-                       ResourceRow.deleted.is_(False),
-                       ~((SearchIndexRow.resource_type == rtype)
-                         & (SearchIndexRow.resource_id == rid)))
-                .distinct().limit(5)).all()
+                .join(
+                    ResourceRow,
+                    (ResourceRow.resource_type == SearchIndexRow.resource_type)
+                    & (ResourceRow.id == SearchIndexRow.resource_id),
+                )
+                .where(
+                    SearchIndexRow.ref_type == rtype,
+                    SearchIndexRow.ref_id == rid,
+                    ResourceRow.deleted.is_(False),
+                    ~(
+                        (SearchIndexRow.resource_type == rtype)
+                        & (SearchIndexRow.resource_id == rid)
+                    ),
+                )
+                .distinct()
+                .limit(5)
+            ).all()
             referrers = [r for r in referrers if r[0] not in ("Provenance", "AuditEvent")]
             if referrers:
                 names = ", ".join(f"{t}/{i}" for t, i in referrers)
-                raise FhirError(409, "conflict",
-                                f"{rtype}/{rid} is still referenced by: {names}")
+                raise FhirError(409, "conflict", f"{rtype}/{rid} is still referenced by: {names}")
         now = utcnow()
         existing.version_id += 1
         existing.last_updated = now
         existing.deleted = True
         existing.data = None
-        self.session.add(HistoryRow(resource_type=rtype, id=rid, version_id=existing.version_id,
-                                    method="DELETE", last_updated=now, data=None))
+        self.session.add(
+            HistoryRow(
+                resource_type=rtype,
+                id=rid,
+                version_id=existing.version_id,
+                method="DELETE",
+                last_updated=now,
+                data=None,
+            )
+        )
         self.session.flush()
         self._reindex(rtype, rid, None)
         return existing.version_id
@@ -348,9 +418,16 @@ class Store:
         return len(ids)
 
     # ---------------------------------------------------------------- history
-    def history(self, rtype: str | None, rid: str | None, *, since: datetime | None,
-                count: int, offset: int, extra: list[Any] | None = None
-                ) -> tuple[list[HistoryRow], int]:
+    def history(
+        self,
+        rtype: str | None,
+        rid: str | None,
+        *,
+        since: datetime | None,
+        count: int,
+        offset: int,
+        extra: list[Any] | None = None,
+    ) -> tuple[list[HistoryRow], int]:
         """Versions newest-first. ``extra`` are conditions on the *current* ResourceRow."""
         H = HistoryRow
         conds: list[Any] = list(extra or [])
@@ -364,17 +441,34 @@ class Store:
         if since:
             conds.append(H.last_updated >= since)
         join = (H.resource_type == ResourceRow.resource_type) & (H.id == ResourceRow.id)
-        total = self.session.scalar(
-            select(func.count()).select_from(H).join(ResourceRow, join).where(*conds)) or 0
-        rows = list(self.session.scalars(
-            select(H).join(ResourceRow, join).where(*conds)
-            .order_by(H.last_updated.desc(), H.version_id.desc()).limit(count).offset(offset)))
+        total = (
+            self.session.scalar(
+                select(func.count()).select_from(H).join(ResourceRow, join).where(*conds)
+            )
+            or 0
+        )
+        rows = list(
+            self.session.scalars(
+                select(H)
+                .join(ResourceRow, join)
+                .where(*conds)
+                .order_by(H.last_updated.desc(), H.version_id.desc())
+                .limit(count)
+                .offset(offset)
+            )
+        )
         return rows, total
 
     # -------------------------------------------------------------- compartment
-    def compartment(self, patient_id: str, *, types: list[str] | None = None,
-                    since: datetime | None = None, count: int = 100, offset: int = 0
-                    ) -> tuple[list[ResourceRow], int]:
+    def compartment(
+        self,
+        patient_id: str,
+        *,
+        types: list[str] | None = None,
+        since: datetime | None = None,
+        count: int = 100,
+        offset: int = 0,
+    ) -> tuple[list[ResourceRow], int]:
         Rr = ResourceRow
         conds = [Rr.patient_id == patient_id, Rr.deleted.is_(False)]
         if types:
@@ -383,10 +477,15 @@ class Store:
             conds.append(Rr.last_updated >= since)
         conds.append(Rr.resource_type != "AuditEvent")
         total = self.session.scalar(select(func.count()).select_from(Rr).where(*conds)) or 0
-        rows = list(self.session.scalars(
-            select(Rr).where(*conds)
-            .order_by((Rr.resource_type != "Patient"), Rr.resource_type, Rr.id)
-            .limit(count).offset(offset)))
+        rows = list(
+            self.session.scalars(
+                select(Rr)
+                .where(*conds)
+                .order_by((Rr.resource_type != "Patient"), Rr.resource_type, Rr.id)
+                .limit(count)
+                .offset(offset)
+            )
+        )
         return rows, total
 
     def linked(self, rows: list[ResourceRow]) -> list[ResourceRow]:
@@ -405,4 +504,4 @@ class Store:
         return out
 
 
-__all__ = ["Stored", "Store", "parse_etag", "split_values"]
+__all__ = ["Store", "Stored", "parse_etag", "split_values"]

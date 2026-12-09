@@ -22,14 +22,27 @@ from fhir_ehr.security.scopes import parse_scopes
 KeyResolver = Callable[[str], Any]
 
 
-def issue_token(settings: Settings, *, subject: str, roles: list[str], scope: str,
-                patient: str | None = None, practitioner: str | None = None,
-                organization: str | None = None) -> tuple[str, int]:
+def issue_token(
+    settings: Settings,
+    *,
+    subject: str,
+    roles: list[str],
+    scope: str,
+    patient: str | None = None,
+    practitioner: str | None = None,
+    organization: str | None = None,
+) -> tuple[str, int]:
     now = int(time.time())
     claims: dict[str, Any] = {
-        "iss": settings.jwt_issuer, "aud": settings.jwt_audience, "sub": subject,
-        "iat": now, "nbf": now, "exp": now + settings.token_ttl_seconds,
-        "jti": uuid.uuid4().hex, "scope": scope, "roles": roles,
+        "iss": settings.jwt_issuer,
+        "aud": settings.jwt_audience,
+        "sub": subject,
+        "iat": now,
+        "nbf": now,
+        "exp": now + settings.token_ttl_seconds,
+        "jti": uuid.uuid4().hex,
+        "scope": scope,
+        "roles": roles,
     }
     if patient:
         claims["patient"] = patient
@@ -50,22 +63,31 @@ def make_jwks_resolver(jwks_url: str) -> KeyResolver:
     return resolve
 
 
-def verify_token(settings: Settings, token: str, key_resolver: KeyResolver | None = None
-                 ) -> Principal:
+def verify_token(
+    settings: Settings, token: str, key_resolver: KeyResolver | None = None
+) -> Principal:
     try:
         if settings.auth_mode == "oidc":
             if key_resolver is None:
                 raise unauthorized("OIDC is not configured")
             key = key_resolver(token)
             claims = jwt.decode(
-                token, key, algorithms=["RS256", "ES256", "PS256"],
-                audience=settings.jwt_audience, issuer=settings.oidc_issuer or settings.jwt_issuer,
-                options={"require": ["exp", "iat", "sub"]})
+                token,
+                key,
+                algorithms=["RS256", "ES256", "PS256"],
+                audience=settings.jwt_audience,
+                issuer=settings.oidc_issuer or settings.jwt_issuer,
+                options={"require": ["exp", "iat", "sub"]},
+            )
         else:
             claims = jwt.decode(
-                token, settings.jwt_secret.get_secret_value(), algorithms=["HS256"],
-                audience=settings.jwt_audience, issuer=settings.jwt_issuer,
-                options={"require": ["exp", "iat", "sub"]})
+                token,
+                settings.jwt_secret.get_secret_value(),
+                algorithms=["HS256"],
+                audience=settings.jwt_audience,
+                issuer=settings.jwt_issuer,
+                options={"require": ["exp", "iat", "sub"]},
+            )
     except FhirError:
         raise
     except jwt.PyJWTError as exc:

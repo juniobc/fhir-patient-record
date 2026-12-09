@@ -14,8 +14,12 @@ from fhir_ehr.service import FhirService
 _ORDER = {"DELETE": 0, "POST": 1, "PUT": 2, "PATCH": 2, "GET": 3}
 
 
-def _response(status: int, stored: Any = None, location: str | None = None,
-              outcome: dict[str, Any] | None = None) -> dict[str, Any]:
+def _response(
+    status: int,
+    stored: Any = None,
+    location: str | None = None,
+    outcome: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     r: dict[str, Any] = {"status": f"{status}"}
     if location:
         r["location"] = location
@@ -55,8 +59,13 @@ def _execute(svc: FhirService, entry: dict[str, Any]) -> dict[str, Any]:
         if resource.get("resourceType") != rtype:
             raise invalid(f"Entry url {url!r} does not match resourceType")
         s = svc.create(resource, if_none_exist=req.get("ifNoneExist"))
-        return {"response": _response(201 if s.created else 200, s,
-                                      f"{base}/{rtype}/{s.resource['id']}/_history/{s.version_id}")}
+        return {
+            "response": _response(
+                201 if s.created else 200,
+                s,
+                f"{base}/{rtype}/{s.resource['id']}/_history/{s.version_id}",
+            )
+        }
     if method == "PUT":
         if not isinstance(resource, dict):
             raise invalid("PUT entries need a resource")
@@ -64,12 +73,23 @@ def _execute(svc: FhirService, entry: dict[str, Any]) -> dict[str, Any]:
             s = svc.update_conditional(rtype, query, resource)
         else:
             s = svc.update(rtype, segs[1], resource, if_match=req.get("ifMatch"))
-        return {"response": _response(201 if s.created else 200, s,
-                                      f"{base}/{rtype}/{s.resource['id']}/_history/{s.version_id}")}
+        return {
+            "response": _response(
+                201 if s.created else 200,
+                s,
+                f"{base}/{rtype}/{s.resource['id']}/_history/{s.version_id}",
+            )
+        }
     if method == "PATCH":
-        if len(segs) != 2 or not isinstance(resource, list) and not isinstance(entry.get("resource"), dict):
-            raise invalid("PATCH entries need Type/id and a JSON Patch array (Binary not supported)")
-        raise FhirError(501, "not-supported", "PATCH inside Bundles is not supported; use REST PATCH")
+        if len(segs) != 2 or (
+            not isinstance(resource, list) and not isinstance(entry.get("resource"), dict)
+        ):
+            raise invalid(
+                "PATCH entries need Type/id and a JSON Patch array (Binary not supported)"
+            )
+        raise FhirError(
+            501, "not-supported", "PATCH inside Bundles is not supported; use REST PATCH"
+        )
     if method == "DELETE":
         if len(segs) == 1:
             svc.delete_conditional(rtype, query)
@@ -81,12 +101,12 @@ def _execute(svc: FhirService, entry: dict[str, Any]) -> dict[str, Any]:
         s = svc.read(rtype, segs[1])
         return {"resource": s.resource, "response": _response(200, s)}
     pairs = parse_qsl(query, keep_blank_values=True)
-    return {"resource": svc.search(rtype, pairs, self_query=query),
-            "response": {"status": "200"}}
+    return {"resource": svc.search(rtype, pairs, self_query=query), "response": {"status": "200"}}
 
 
-def _resolve_references(entries: list[dict[str, Any]], svc: FhirService,
-                        mapping: dict[str, str]) -> None:
+def _resolve_references(
+    entries: list[dict[str, Any]], svc: FhirService, mapping: dict[str, str]
+) -> None:
     for e in entries:
         res = e.get("resource")
         if not isinstance(res, dict):
@@ -99,30 +119,37 @@ def _resolve_references(entries: list[dict[str, Any]], svc: FhirService,
                 rtype, _, q = ref.partition("?")
                 ids = svc.store.find_ids(rtype, q)
                 if len(ids) != 1:
-                    raise FhirError(412 if ids else 404, "multiple-matches" if ids else "not-found",
-                                    f"Conditional reference '{ref}' matched {len(ids)} resources")
+                    raise FhirError(
+                        412 if ids else 404,
+                        "multiple-matches" if ids else "not-found",
+                        f"Conditional reference '{ref}' matched {len(ids)} resources",
+                    )
                 container[key] = f"{rtype}/{ids[0]}"
 
 
 def process_bundle(svc: FhirService, bundle: dict[str, Any]) -> dict[str, Any]:
     btype = bundle.get("type")
     if btype not in ("batch", "transaction"):
-        raise invalid("Only Bundle.type 'batch' or 'transaction' can be POSTed to the base endpoint",
-                      ["Bundle.type"])
+        raise invalid(
+            "Only Bundle.type 'batch' or 'transaction' can be POSTed to the base endpoint",
+            ["Bundle.type"],
+        )
     entries: list[dict[str, Any]] = copy.deepcopy(bundle.get("entry", []))
     if len(entries) > svc.settings.max_bundle_entries:
-        raise FhirError(413, "too-costly",
-                        f"Bundle has {len(entries)} entries; the limit is "
-                        f"{svc.settings.max_bundle_entries}")
+        raise FhirError(
+            413,
+            "too-costly",
+            f"Bundle has {len(entries)} entries; the limit is {svc.settings.max_bundle_entries}",
+        )
     if btype == "batch":
-        results = []
+        batch_results: list[dict[str, Any]] = []
         for entry in entries:
             try:
                 with svc.ctx.session.begin_nested():
-                    results.append(_execute(svc, entry))
+                    batch_results.append(_execute(svc, entry))
             except FhirError as err:
-                results.append(_error_entry(err))
-        return {"resourceType": "Bundle", "type": "batch-response", "entry": results}
+                batch_results.append(_error_entry(err))
+        return {"resourceType": "Bundle", "type": "batch-response", "entry": batch_results}
 
     # ---- transaction: atomic; DELETE, POST, PUT, GET order; urn:uuid resolution
     for i, e in enumerate(entries):
@@ -134,7 +161,11 @@ def process_bundle(svc: FhirService, bundle: dict[str, Any]) -> dict[str, Any]:
     mapping: dict[str, str] = {}
     for _i, e in order:
         full_url = e.get("fullUrl")
-        if isinstance(full_url, str) and full_url.startswith("urn:")                 and str(e["request"]["method"]).upper() in ("POST", "PUT"):
+        if (
+            isinstance(full_url, str)
+            and full_url.startswith("urn:")
+            and str(e["request"]["method"]).upper() in ("POST", "PUT")
+        ):
             mapping[full_url] = ""
     results: dict[int, dict[str, Any]] = {}
     svc.store.defer_integrity = True
@@ -168,12 +199,15 @@ def process_bundle(svc: FhirService, bundle: dict[str, Any]) -> dict[str, Any]:
             svc.store.flush_integrity()
     finally:
         svc.store.defer_integrity = False
-    return {"resourceType": "Bundle", "type": "transaction-response",
-            "entry": [results[i] for i in range(len(entries))]}
+    return {
+        "resourceType": "Bundle",
+        "type": "transaction-response",
+        "entry": [results[i] for i in range(len(entries))],
+    }
 
 
 def outcome_ok(msg: str) -> dict[str, Any]:
     return operation_outcome(msg)
 
 
-__all__ = ["process_bundle", "json"]
+__all__ = ["json", "process_bundle"]

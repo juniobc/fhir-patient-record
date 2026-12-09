@@ -22,7 +22,9 @@ def test_unauthenticated_is_401(api):
 
 
 def test_create_sets_location_and_prefer_minimal(api):
-    r = api.client.post("/Patient", json=patient_doc(), headers={**api.system(), "Prefer": "return=minimal"})
+    r = api.client.post(
+        "/Patient", json=patient_doc(), headers={**api.system(), "Prefer": "return=minimal"}
+    )
     assert r.status_code == 201 and r.content == b""
     assert "/Patient/" in r.headers["location"] and "_history/1" in r.headers["location"]
 
@@ -30,7 +32,9 @@ def test_create_sets_location_and_prefer_minimal(api):
 def test_prefer_operation_outcome_carries_warnings(api, make):
     p = make(patient_doc())
     doc = cond_doc(p["id"], code="999999999")  # unknown SNOMED code -> warning only
-    r = api.client.post("/Condition", json=doc, headers={**api.system(), "Prefer": "return=OperationOutcome"})
+    r = api.client.post(
+        "/Condition", json=doc, headers={**api.system(), "Prefer": "return=OperationOutcome"}
+    )
     assert r.status_code == 201
     assert r.json()["resourceType"] == "OperationOutcome"
     assert any(i["severity"] == "warning" for i in r.json()["issue"])
@@ -63,26 +67,35 @@ def test_noop_update_does_not_bump_version(api, make):
 def test_if_match_optimistic_locking(api, make):
     p = make(patient_doc())
     pid = p["id"]
-    ok = api.client.put(f"/Patient/{pid}", json={**p, "gender": "other"},
-                        headers={**api.system(), "If-Match": 'W/"1"'})
+    ok = api.client.put(
+        f"/Patient/{pid}",
+        json={**p, "gender": "other"},
+        headers={**api.system(), "If-Match": 'W/"1"'},
+    )
     assert ok.status_code == 200
-    stale = api.client.put(f"/Patient/{pid}", json={**p, "gender": "male"},
-                           headers={**api.system(), "If-Match": 'W/"1"'})
+    stale = api.client.put(
+        f"/Patient/{pid}",
+        json={**p, "gender": "male"},
+        headers={**api.system(), "If-Match": 'W/"1"'},
+    )
     assert stale.status_code == 412
     assert stale.json()["issue"][0]["code"] == "conflict"
 
 
 def test_if_match_required_when_configured(app, settings):
     from fastapi.testclient import TestClient
+    from tests.conftest import Api
 
     from fhir_ehr.api.app import create_app
-    from tests.conftest import Api
+
     s2 = settings.model_copy(update={"require_if_match": True})
     a = create_app(s2, create_tables=True)
     with TestClient(a):
         api = Api(a, s2)
         p = api.client.post("/Patient", json=patient_doc(), headers=api.system()).json()
-        r = api.client.put(f"/Patient/{p['id']}", json={**p, "gender": "other"}, headers=api.system())
+        r = api.client.put(
+            f"/Patient/{p['id']}", json={**p, "gender": "other"}, headers=api.system()
+        )
         assert r.status_code == 428
 
 
@@ -115,7 +128,9 @@ def test_put_after_delete_resurrects_with_new_version(api, make):
 
 
 def test_update_as_create_with_client_id(api):
-    r = api.client.put("/Patient/my-id-1", json={**patient_doc(), "id": "my-id-1"}, headers=api.system())
+    r = api.client.put(
+        "/Patient/my-id-1", json={**patient_doc(), "id": "my-id-1"}, headers=api.system()
+    )
     assert r.status_code == 201
     assert api.client.get("/Patient/my-id-1", headers=api.system()).status_code == 200
 
@@ -135,15 +150,19 @@ def test_unknown_type_and_not_found(api):
 
 
 def test_invalid_body_is_422_with_expression(api):
-    r = api.client.post("/Patient", json={"resourceType": "Patient", "birthDate": "not-a-date"},
-                        headers=api.system())
+    r = api.client.post(
+        "/Patient",
+        json={"resourceType": "Patient", "birthDate": "not-a-date"},
+        headers=api.system(),
+    )
     assert r.status_code == 422
     assert r.json()["issue"][0]["expression"]
 
 
 def test_required_binding_enforced(api):
-    r = api.client.post("/Patient", json={"resourceType": "Patient", "gender": "banana"},
-                        headers=api.system())
+    r = api.client.post(
+        "/Patient", json={"resourceType": "Patient", "gender": "banana"}, headers=api.system()
+    )
     assert r.status_code == 422 and "required binding" in r.text
 
 
@@ -173,10 +192,13 @@ def test_invariants(api, make):
     no_value = obs_doc(p["id"])
     del no_value["valueQuantity"]
     assert api.client.post("/Observation", json=no_value, headers=api.system()).status_code == 422
-    bad_period = {"resourceType": "Encounter", "status": "finished",
-                  "class": {"system": "http://terminology.hl7.org/CodeSystem/v3-ActCode", "code": "AMB"},
-                  "subject": {"reference": f"Patient/{p['id']}"},
-                  "period": {"start": "2024-02-01", "end": "2024-01-01"}}
+    bad_period = {
+        "resourceType": "Encounter",
+        "status": "finished",
+        "class": {"system": "http://terminology.hl7.org/CodeSystem/v3-ActCode", "code": "AMB"},
+        "subject": {"reference": f"Patient/{p['id']}"},
+        "period": {"start": "2024-02-01", "end": "2024-01-01"},
+    }
     r = api.client.post("/Encounter", json=bad_period, headers=api.system())
     assert r.status_code == 422 and "per-1" in r.text
     cond = cond_doc(p["id"])
@@ -193,16 +215,32 @@ def test_cannot_delete_referenced_resource(api, make):
 
 def test_json_patch(api, make):
     p = make(patient_doc())
-    r = api.client.patch(f"/Patient/{p['id']}", json=[{"op": "replace", "path": "/gender", "value": "male"}],
-                         headers=api.system())
-    assert r.status_code == 200 and r.json()["gender"] == "male" and r.json()["meta"]["versionId"] == "2"
-    bad = api.client.patch(f"/Patient/{p['id']}", json=[{"op": "replace", "path": "/nothing", "value": 1}],
-                           headers=api.system())
+    r = api.client.patch(
+        f"/Patient/{p['id']}",
+        json=[{"op": "replace", "path": "/gender", "value": "male"}],
+        headers=api.system(),
+    )
+    assert (
+        r.status_code == 200
+        and r.json()["gender"] == "male"
+        and r.json()["meta"]["versionId"] == "2"
+    )
+    bad = api.client.patch(
+        f"/Patient/{p['id']}",
+        json=[{"op": "replace", "path": "/nothing", "value": 1}],
+        headers=api.system(),
+    )
     assert bad.status_code == 400
-    idc = api.client.patch(f"/Patient/{p['id']}", json=[{"op": "replace", "path": "/id", "value": "zzz"}],
-                           headers=api.system())
+    idc = api.client.patch(
+        f"/Patient/{p['id']}",
+        json=[{"op": "replace", "path": "/id", "value": "zzz"}],
+        headers=api.system(),
+    )
     assert idc.status_code == 400
-    assert api.client.patch(f"/Patient/{p['id']}", json={"op": "x"}, headers=api.system()).status_code == 400
+    assert (
+        api.client.patch(f"/Patient/{p['id']}", json={"op": "x"}, headers=api.system()).status_code
+        == 400
+    )
 
 
 def test_conditional_create(api):
@@ -222,18 +260,28 @@ def test_conditional_update_and_delete(api):
     r = api.client.put("/Patient?identifier=urn:test|CU-1", json=doc, headers=api.system())
     assert r.status_code == 201
     pid = r.json()["id"]
-    r2 = api.client.put("/Patient?identifier=urn:test|CU-1", json={**doc, "gender": "male"},
-                        headers=api.system())
+    r2 = api.client.put(
+        "/Patient?identifier=urn:test|CU-1", json={**doc, "gender": "male"}, headers=api.system()
+    )
     assert r2.status_code == 200 and r2.json()["id"] == pid and r2.json()["gender"] == "male"
     assert api.client.put("/Patient", json=doc, headers=api.system()).status_code == 400
-    assert api.client.delete("/Patient?identifier=urn:test|CU-1", headers=api.system()).status_code == 204
+    assert (
+        api.client.delete("/Patient?identifier=urn:test|CU-1", headers=api.system()).status_code
+        == 204
+    )
     assert api.client.get(f"/Patient/{pid}", headers=api.system()).status_code == 410
     assert api.client.delete("/Patient", headers=api.system()).status_code == 400
 
 
 def test_auditevent_is_read_only_for_clients(api):
-    ev = {"resourceType": "AuditEvent", "type": {"code": "rest"}, "recorded": "2024-01-01T00:00:00Z",
-          "outcome": "0", "agent": [{"requestor": True}], "source": {"observer": {"display": "x"}}}
+    ev = {
+        "resourceType": "AuditEvent",
+        "type": {"code": "rest"},
+        "recorded": "2024-01-01T00:00:00Z",
+        "outcome": "0",
+        "agent": [{"requestor": True}],
+        "source": {"observer": {"display": "x"}},
+    }
     assert api.client.post("/AuditEvent", json=ev, headers=api.system()).status_code == 405
 
 

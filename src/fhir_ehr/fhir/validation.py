@@ -28,27 +28,98 @@ Issue = dict[str, Any]
 _REQUIRED: dict[tuple[str, str], frozenset[str]] = {
     ("Patient", "gender"): frozenset({"male", "female", "other", "unknown"}),
     ("Practitioner", "gender"): frozenset({"male", "female", "other", "unknown"}),
-    ("Encounter", "status"): frozenset({"planned", "arrived", "triaged", "in-progress", "onleave",
-                                        "finished", "cancelled", "entered-in-error", "unknown"}),
-    ("Observation", "status"): frozenset({"registered", "preliminary", "final", "amended",
-                                          "corrected", "cancelled", "entered-in-error", "unknown"}),
-    ("DiagnosticReport", "status"): frozenset({"registered", "partial", "preliminary", "final",
-                                               "amended", "corrected", "appended", "cancelled",
-                                               "entered-in-error", "unknown"}),
-    ("MedicationRequest", "status"): frozenset({"active", "on-hold", "cancelled", "completed",
-                                                "entered-in-error", "stopped", "draft", "unknown"}),
-    ("MedicationRequest", "intent"): frozenset({"proposal", "plan", "order", "original-order",
-                                                "reflex-order", "filler-order", "instance-order",
-                                                "option"}),
-    ("MedicationStatement", "status"): frozenset({"active", "completed", "entered-in-error",
-                                                  "intended", "stopped", "on-hold", "unknown",
-                                                  "not-taken"}),
+    ("Encounter", "status"): frozenset(
+        {
+            "planned",
+            "arrived",
+            "triaged",
+            "in-progress",
+            "onleave",
+            "finished",
+            "cancelled",
+            "entered-in-error",
+            "unknown",
+        }
+    ),
+    ("Observation", "status"): frozenset(
+        {
+            "registered",
+            "preliminary",
+            "final",
+            "amended",
+            "corrected",
+            "cancelled",
+            "entered-in-error",
+            "unknown",
+        }
+    ),
+    ("DiagnosticReport", "status"): frozenset(
+        {
+            "registered",
+            "partial",
+            "preliminary",
+            "final",
+            "amended",
+            "corrected",
+            "appended",
+            "cancelled",
+            "entered-in-error",
+            "unknown",
+        }
+    ),
+    ("MedicationRequest", "status"): frozenset(
+        {
+            "active",
+            "on-hold",
+            "cancelled",
+            "completed",
+            "entered-in-error",
+            "stopped",
+            "draft",
+            "unknown",
+        }
+    ),
+    ("MedicationRequest", "intent"): frozenset(
+        {
+            "proposal",
+            "plan",
+            "order",
+            "original-order",
+            "reflex-order",
+            "filler-order",
+            "instance-order",
+            "option",
+        }
+    ),
+    ("MedicationStatement", "status"): frozenset(
+        {
+            "active",
+            "completed",
+            "entered-in-error",
+            "intended",
+            "stopped",
+            "on-hold",
+            "unknown",
+            "not-taken",
+        }
+    ),
     ("Immunization", "status"): frozenset({"completed", "entered-in-error", "not-done"}),
-    ("Procedure", "status"): frozenset({"preparation", "in-progress", "not-done", "on-hold",
-                                        "stopped", "completed", "entered-in-error", "unknown"}),
+    ("Procedure", "status"): frozenset(
+        {
+            "preparation",
+            "in-progress",
+            "not-done",
+            "on-hold",
+            "stopped",
+            "completed",
+            "entered-in-error",
+            "unknown",
+        }
+    ),
     ("DocumentReference", "status"): frozenset({"current", "superseded", "entered-in-error"}),
-    ("Consent", "status"): frozenset({"draft", "proposed", "active", "rejected", "inactive",
-                                      "entered-in-error"}),
+    ("Consent", "status"): frozenset(
+        {"draft", "proposed", "active", "rejected", "inactive", "entered-in-error"}
+    ),
     ("AllergyIntolerance", "type"): frozenset({"allergy", "intolerance"}),
     ("Consent", "provision.type"): frozenset({"deny", "permit"}),
 }
@@ -57,8 +128,14 @@ _REQUIRED: dict[tuple[str, str], frozenset[str]] = {
 _REQUIRED_CC: dict[tuple[str, str], tuple[str, frozenset[str]]] = {
     ("Condition", "clinicalStatus"): (T.COND_CLIN, frozenset(T.CODE_SYSTEMS[T.COND_CLIN])),
     ("Condition", "verificationStatus"): (T.COND_VER, frozenset(T.CODE_SYSTEMS[T.COND_VER])),
-    ("AllergyIntolerance", "clinicalStatus"): (T.ALLERGY_CLIN, frozenset(T.CODE_SYSTEMS[T.ALLERGY_CLIN])),
-    ("AllergyIntolerance", "verificationStatus"): (T.ALLERGY_VER, frozenset(T.CODE_SYSTEMS[T.ALLERGY_VER])),
+    ("AllergyIntolerance", "clinicalStatus"): (
+        T.ALLERGY_CLIN,
+        frozenset(T.CODE_SYSTEMS[T.ALLERGY_CLIN]),
+    ),
+    ("AllergyIntolerance", "verificationStatus"): (
+        T.ALLERGY_VER,
+        frozenset(T.CODE_SYSTEMS[T.ALLERGY_VER]),
+    ),
 }
 
 # example/preferred bindings we check softly: (type, path) -> value-set id
@@ -93,13 +170,23 @@ def _issue(severity: str, code: str, diag: str, expr: str | None = None) -> Issu
 def _walk_periods(node: Any, path: str, out: list[Issue]) -> None:
     if isinstance(node, dict):
         start, end = node.get("start"), node.get("end")
-        if isinstance(start, str) and isinstance(end, str) and set(node) <= {"start", "end", "id", "extension"}:
+        if (
+            isinstance(start, str)
+            and isinstance(end, str)
+            and set(node) <= {"start", "end", "id", "extension"}
+        ):
             try:
                 from fhir_ehr.fhir.util import parse_instant
 
                 if parse_instant(end) < parse_instant(start):
-                    out.append(_issue("error", "invariant",
-                                      "per-1: Period.start must not be after Period.end", path))
+                    out.append(
+                        _issue(
+                            "error",
+                            "invariant",
+                            "per-1: Period.start must not be after Period.end",
+                            path,
+                        )
+                    )
             except ValueError:
                 pass
         for k, v in node.items():
@@ -123,7 +210,9 @@ def _structure(resource: dict[str, Any]) -> list[Issue]:
         issues = []
         for err in exc.errors():
             loc = ".".join(str(p) for p in err["loc"] if p not in ("__root__",))
-            issues.append(_issue("error", "structure", f"{err['msg']}", f"{rtype}.{loc}" if loc else rtype))
+            issues.append(
+                _issue("error", "structure", f"{err['msg']}", f"{rtype}.{loc}" if loc else rtype)
+            )
         return issues
     return []
 
@@ -135,18 +224,30 @@ def _bindings(rtype: str, resource: dict[str, Any]) -> list[Issue]:
             continue
         for v in _get(resource, path):
             if isinstance(v, str) and v not in allowed:
-                issues.append(_issue("error", "code-invalid",
-                                     f"'{v}' is not an allowed code (required binding)", f"{rtype}.{path}"))
+                issues.append(
+                    _issue(
+                        "error",
+                        "code-invalid",
+                        f"'{v}' is not an allowed code (required binding)",
+                        f"{rtype}.{path}",
+                    )
+                )
     for (t, path), (system, allowed) in _REQUIRED_CC.items():
         if t != rtype:
             continue
         for cc in _get(resource, path):
             for coding in cc.get("coding", []) if isinstance(cc, dict) else []:
                 if coding.get("system") != system or coding.get("code") not in allowed:
-                    issues.append(_issue(
-                        "error", "code-invalid",
-                        f"Coding {coding.get('system')}|{coding.get('code')} violates the required "
-                        f"binding ({system})", f"{rtype}.{path}"))
+                    issues.append(
+                        _issue(
+                            "error",
+                            "code-invalid",
+                            f"Coding {coding.get('system')}|{coding.get('code')} violates the "
+                            "required "
+                            f"binding ({system})",
+                            f"{rtype}.{path}",
+                        )
+                    )
     for (t, path), vs in _SOFT.items():
         if t != rtype:
             continue
@@ -158,10 +259,15 @@ def _bindings(rtype: str, resource: dict[str, Any]) -> list[Issue]:
                 if terminology.known_system(system):
                     display = terminology.lookup(system, code)
                     if display is None:
-                        issues.append(_issue(
-                            "warning", "code-invalid",
-                            f"{system}|{code} is not in the curated subset of '{vs}' "
-                            "(example/preferred binding: accepted)", f"{rtype}.{path}"))
+                        issues.append(
+                            _issue(
+                                "warning",
+                                "code-invalid",
+                                f"{system}|{code} is not in the curated subset of '{vs}' "
+                                "(example/preferred binding: accepted)",
+                                f"{rtype}.{path}",
+                            )
+                        )
     return issues
 
 
@@ -170,41 +276,87 @@ def _invariants(rtype: str, resource: dict[str, Any]) -> list[Issue]:
     _walk_periods(resource, rtype, issues)
     if rtype == "Observation":
         has_value = any(k.startswith("value") for k in resource)
-        if not (has_value or resource.get("dataAbsentReason") or resource.get("component")
-                or resource.get("hasMember")):
-            issues.append(_issue(
-                "error", "invariant",
-                "obs-6: dataAbsentReason SHALL only be present if value[x] is not present "
-                "(and a result needs value, component, hasMember or dataAbsentReason)",
-                "Observation"))
+        if not (
+            has_value
+            or resource.get("dataAbsentReason")
+            or resource.get("component")
+            or resource.get("hasMember")
+        ):
+            issues.append(
+                _issue(
+                    "error",
+                    "invariant",
+                    "obs-6: dataAbsentReason SHALL only be present if value[x] is not present "
+                    "(and a result needs value, component, hasMember or dataAbsentReason)",
+                    "Observation",
+                )
+            )
         if has_value and resource.get("dataAbsentReason"):
-            issues.append(_issue("error", "invariant",
-                                 "obs-6: dataAbsentReason and value[x] are mutually exclusive",
-                                 "Observation.dataAbsentReason"))
+            issues.append(
+                _issue(
+                    "error",
+                    "invariant",
+                    "obs-6: dataAbsentReason and value[x] are mutually exclusive",
+                    "Observation.dataAbsentReason",
+                )
+            )
     if rtype == "AllergyIntolerance":
-        ver = [c.get("code") for cc in _get(resource, "verificationStatus")
-               for c in cc.get("coding", [])]
+        ver = [
+            c.get("code")
+            for cc in _get(resource, "verificationStatus")
+            for c in cc.get("coding", [])
+        ]
         if "entered-in-error" not in ver and not resource.get("clinicalStatus"):
-            issues.append(_issue("error", "invariant",
-                                 "ait-1: clinicalStatus SHALL be present unless verificationStatus "
-                                 "is entered-in-error", "AllergyIntolerance.clinicalStatus"))
+            issues.append(
+                _issue(
+                    "error",
+                    "invariant",
+                    "ait-1: clinicalStatus SHALL be present unless verificationStatus "
+                    "is entered-in-error",
+                    "AllergyIntolerance.clinicalStatus",
+                )
+            )
     if rtype == "Condition":
-        ver = [c.get("code") for cc in _get(resource, "verificationStatus")
-               for c in cc.get("coding", [])]
+        ver = [
+            c.get("code")
+            for cc in _get(resource, "verificationStatus")
+            for c in cc.get("coding", [])
+        ]
         if "entered-in-error" not in ver and not resource.get("clinicalStatus"):
-            issues.append(_issue("error", "invariant",
-                                 "con-3: clinicalStatus SHALL be present unless verificationStatus "
-                                 "is entered-in-error", "Condition.clinicalStatus"))
+            issues.append(
+                _issue(
+                    "error",
+                    "invariant",
+                    "con-3: clinicalStatus SHALL be present unless verificationStatus "
+                    "is entered-in-error",
+                    "Condition.clinicalStatus",
+                )
+            )
     for path in R.PATIENT_PATHS.get(rtype, ()):
         for ref in _get(resource, f"{path}.reference"):
-            if isinstance(ref, str) and not ref.startswith(("urn:uuid:", "urn:oid:")) \
-                    and "?" not in ref and "Patient/" not in ref:
-                issues.append(_issue("error", "invariant",
-                                     f"{rtype}.{path} must reference a Patient", f"{rtype}.{path}"))
+            if (
+                isinstance(ref, str)
+                and not ref.startswith(("urn:uuid:", "urn:oid:"))
+                and "?" not in ref
+                and "Patient/" not in ref
+            ):
+                issues.append(
+                    _issue(
+                        "error",
+                        "invariant",
+                        f"{rtype}.{path} must reference a Patient",
+                        f"{rtype}.{path}",
+                    )
+                )
         if not _get(resource, path):
-            issues.append(_issue("error", "required",
-                                 f"{rtype}.{path} (the patient) is required by this server",
-                                 f"{rtype}.{path}"))
+            issues.append(
+                _issue(
+                    "error",
+                    "required",
+                    f"{rtype}.{path} (the patient) is required by this server",
+                    f"{rtype}.{path}",
+                )
+            )
     if rtype == "Patient":
         for d in _get(resource, "deceasedBoolean"):
             if d is True and "deceasedDateTime" in resource:
@@ -228,7 +380,9 @@ def ensure_valid(resource: dict[str, Any]) -> list[Issue]:
     if errors:
         first, *rest = errors
         raise FhirError(
-            422, first["code"], first["diagnostics"],
+            422,
+            first["code"],
+            first["diagnostics"],
             expression=first.get("expression"),
             issues=[*rest, *[i for i in issues if i["severity"] != "error"]],
         )

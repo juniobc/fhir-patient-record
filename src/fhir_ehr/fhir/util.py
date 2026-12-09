@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
 
@@ -16,7 +17,10 @@ def utcnow() -> datetime:
 
 
 def fhir_instant(dt: datetime) -> str:
-    return dt.replace(tzinfo=None).strftime("%Y-%m-%dT%H:%M:%S.") + f"{dt.microsecond // 1000:03d}+00:00"
+    return (
+        dt.replace(tzinfo=None).strftime("%Y-%m-%dT%H:%M:%S.")
+        + f"{dt.microsecond // 1000:03d}+00:00"
+    )
 
 
 def fold(text: str) -> str:
@@ -27,7 +31,7 @@ def fold(text: str) -> str:
 
 def split_reference(ref: str) -> tuple[str, str] | None:
     """``Patient/1`` or ``http://x/fhir/Patient/1[/_history/2]`` -> ``("Patient", "1")``."""
-    parts = ref.split("?")[0].strip("/").split("/")
+    parts = ref.split("?", maxsplit=1)[0].strip("/").split("/")
     if "_history" in parts:
         parts = parts[: parts.index("_history")]
     if len(parts) >= 2 and ID_RE.match(parts[-1]) and parts[-2][:1].isupper():
@@ -35,7 +39,7 @@ def split_reference(ref: str) -> tuple[str, str] | None:
     return None
 
 
-def walk_references(node: Any):
+def walk_references(node: Any) -> Iterator[tuple[dict[str, Any], str]]:
     """Yield ``(container, key)`` for every ``reference`` string in a JSON tree."""
     if isinstance(node, dict):
         for key, value in node.items():

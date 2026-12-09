@@ -22,7 +22,7 @@ class Param:
     aliases: tuple[str, ...] = field(default=())
 
 
-def P(name: str, type_: str, *paths: str, targets: tuple[str, ...] = ()) -> Param:  # noqa: N802
+def P(name: str, type_: str, *paths: str, targets: tuple[str, ...] = ()) -> Param:
     return Param(name, type_, paths, targets)
 
 
@@ -41,8 +41,12 @@ SEARCH_PARAMS: dict[str, list[Param]] = {
         P("address-city", "string", "address.city"),
         P("address-country", "string", "address.country"),
         P("organization", "reference", "managingOrganization", targets=("Organization",)),
-        P("general-practitioner", "reference", "generalPractitioner",
-          targets=("Practitioner", "Organization")),
+        P(
+            "general-practitioner",
+            "reference",
+            "generalPractitioner",
+            targets=("Practitioner", "Organization"),
+        ),
     ],
     "Practitioner": [
         P("identifier", "token", "identifier"),
@@ -202,9 +206,24 @@ SEARCH_PARAMS: dict[str, list[Param]] = {
     ],
 }
 
-COMMON_PARAMS = ("_id", "_lastUpdated", "_count", "_offset", "_sort", "_include", "_revinclude",
-                 "_summary", "_total", "_elements", "_format", "_pretty", "_has", "_type",
-                 "_since", "_at")
+COMMON_PARAMS = (
+    "_id",
+    "_lastUpdated",
+    "_count",
+    "_offset",
+    "_sort",
+    "_include",
+    "_revinclude",
+    "_summary",
+    "_total",
+    "_elements",
+    "_format",
+    "_pretty",
+    "_has",
+    "_type",
+    "_since",
+    "_at",
+)
 
 
 def params_for(rtype: str) -> dict[str, Param]:
@@ -214,6 +233,7 @@ def params_for(rtype: str) -> dict[str, Param]:
 # --------------------------------------------------------------------------------------
 # value extraction
 # --------------------------------------------------------------------------------------
+
 
 def _get_path(node: Any, path: str) -> list[Any]:
     cur = [node]
@@ -245,9 +265,13 @@ def _choice_key(node: Any, path: str) -> list[tuple[str, Any]]:
         if not isinstance(p, dict):
             continue
         for key, val in p.items():
-            if key == base or (last.endswith("[x]") and key.startswith(base)
-                               and len(key) > len(base) and key[len(base)].isupper()):
-                for v in (val if isinstance(val, list) else [val]):
+            if key == base or (
+                last.endswith("[x]")
+                and key.startswith(base)
+                and len(key) > len(base)
+                and key[len(base)].isupper()
+            ):
+                for v in val if isinstance(val, list) else [val]:
                     out.append((key, v))
     return out
 
@@ -298,11 +322,10 @@ def _tokens(node: Any) -> list[IndexEntry]:
             codings = node.get("coding", [])
             for c in codings:
                 if c.get("code") or c.get("display"):
-                    out.append(IndexEntry("", c.get("system"), c.get("code"),
-                                          c.get("display") or text))
-            if text and not codings:
-                out.append(IndexEntry("", text=text))
-            elif text:
+                    out.append(
+                        IndexEntry("", c.get("system"), c.get("code"), c.get("display") or text)
+                    )
+            if (text and not codings) or text:
                 out.append(IndexEntry("", text=text))
         elif "code" in node and "value" not in node:  # Coding / Quantity-as-token
             out.append(IndexEntry("", node.get("system"), node.get("code"), node.get("display")))
@@ -344,8 +367,11 @@ def extract(rtype: str, resource: dict[str, Any]) -> list[IndexEntry]:
                         entries.append(e)
                 continue
             if p.type == "token" and path.endswith("[x]"):
-                values = [v for k, v in _choice_key(resource, path)
-                          if k.endswith(("CodeableConcept", "Coding", "Code", "Boolean"))]
+                values = [
+                    v
+                    for k, v in _choice_key(resource, path)
+                    if k.endswith(("CodeableConcept", "Coding", "Code", "Boolean"))
+                ]
             else:
                 values = _get_path(resource, path)
             for val in values:
@@ -364,8 +390,15 @@ def extract(rtype: str, resource: dict[str, Any]) -> list[IndexEntry]:
                             entries.append(IndexEntry(p.name, ref_type=sr[0], ref_id=sr[1]))
                 elif p.type == "quantity":
                     if isinstance(val, dict) and isinstance(val.get("value"), int | float):
-                        entries.append(IndexEntry(p.name, val.get("system"), val.get("code"),
-                                                  val.get("unit"), num=float(val["value"])))
+                        entries.append(
+                            IndexEntry(
+                                p.name,
+                                val.get("system"),
+                                val.get("code"),
+                                val.get("unit"),
+                                num=float(val["value"]),
+                            )
+                        )
                 elif p.type == "number" and isinstance(val, int | float):
                     entries.append(IndexEntry(p.name, num=float(val)))
     return entries

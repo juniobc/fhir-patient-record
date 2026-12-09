@@ -12,13 +12,21 @@ def test_terminology_operations(api):
     c = api.client
     vs = c.get("/ValueSet/$expand?url=http://example.org/fhir/ValueSet/observation-category").json()
     assert vs["expansion"]["total"] >= 5
-    filt = c.get("/ValueSet/$expand?url=http://example.org/fhir/ValueSet/condition-code&filter=asthma").json()
+    filt = c.get(
+        "/ValueSet/$expand?url=http://example.org/fhir/ValueSet/condition-code&filter=asthma"
+    ).json()
     assert [x["code"] for x in filt["expansion"]["contains"]] == ["195967001", "J45"]
     assert c.get("/ValueSet/$expand?url=http://x/unknown").status_code == 404
-    ok = c.get("/ValueSet/$validate-code?url=http://example.org/fhir/ValueSet/allergy-substance"
-               "&system=http://snomed.info/sct&code=256349002").json()
-    assert ok["parameter"][0]["valueBoolean"] is True and ok["parameter"][1]["valueString"] == "Peanut"
-    bad = c.get("/ValueSet/$validate-code?url=http://example.org/fhir/ValueSet/allergy-substance&code=1").json()
+    ok = c.get(
+        "/ValueSet/$validate-code?url=http://example.org/fhir/ValueSet/allergy-substance"
+        "&system=http://snomed.info/sct&code=256349002"
+    ).json()
+    assert (
+        ok["parameter"][0]["valueBoolean"] is True and ok["parameter"][1]["valueString"] == "Peanut"
+    )
+    bad = c.get(
+        "/ValueSet/$validate-code?url=http://example.org/fhir/ValueSet/allergy-substance&code=1"
+    ).json()
     assert bad["parameter"][0]["valueBoolean"] is False
     assert c.get("/ValueSet/$validate-code?url=nope&code=1").status_code == 404
     look = c.get("/CodeSystem/$lookup?system=http://loinc.org&code=8867-4").json()
@@ -69,7 +77,14 @@ def test_settings_defaults_flag_dev_secret():
 def test_openapi_documents_core_operations(api):
     spec = api.client.get("/openapi.json").json()
     paths = spec["paths"]
-    for p in ("/{rtype}", "/{rtype}/{rid}", "/{rtype}/{rid}/_history/{vid}", "/metadata",
-              "/Patient/{pid}/$everything", "/Patient/{pid}/$deidentify", "/auth/token"):
+    for p in (
+        "/{rtype}",
+        "/{rtype}/{rid}",
+        "/{rtype}/{rid}/_history/{vid}",
+        "/metadata",
+        "/Patient/{pid}/$everything",
+        "/Patient/{pid}/$deidentify",
+        "/auth/token",
+    ):
         assert p in paths, p
     assert spec["info"]["title"] == "fhir-patient-record"

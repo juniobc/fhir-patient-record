@@ -15,8 +15,16 @@ from typing import Any
 from fhir_ehr.mapping.concept_map import DEFAULT_LAB_MAP, ConceptMap
 
 _GENDER = {"M": "male", "F": "female", "O": "other", "U": "unknown", "A": "other", "N": "unknown"}
-_STATUS = {"F": "final", "P": "preliminary", "C": "corrected", "X": "cancelled", "R": "registered",
-           "I": "registered", "S": "preliminary", "D": "entered-in-error"}
+_STATUS = {
+    "F": "final",
+    "P": "preliminary",
+    "C": "corrected",
+    "X": "cancelled",
+    "R": "registered",
+    "I": "registered",
+    "S": "preliminary",
+    "D": "entered-in-error",
+}
 
 
 class Hl7Error(ValueError):
@@ -44,8 +52,11 @@ class Segment:
 def unescape(text: str, enc: str = "^~\\&") -> str:
     esc = enc[2]
     table = {"F": "|", "S": enc[0], "T": enc[3], "R": enc[1], "E": esc, "X0A": "\n", "X0D": "\n"}
-    return re.sub(re.escape(esc) + r"([A-Za-z0-9]+)" + re.escape(esc),
-                  lambda m: table.get(m.group(1), m.group(0)), text)
+    return re.sub(
+        re.escape(esc) + r"([A-Za-z0-9]+)" + re.escape(esc),
+        lambda m: table.get(m.group(1), m.group(0)),
+        text,
+    )
 
 
 def parse(message: str) -> list[Segment]:
@@ -58,10 +69,8 @@ def parse(message: str) -> list[Segment]:
     for ln in lines:
         name = ln[:3]
         parts = ln.split(sep)
-        if name == "MSH":
-            parts = ["MSH", sep, *parts[1:]][1:]  # make MSH-1 the separator
-        else:
-            parts = parts[1:]
+        # for MSH, field 1 is the separator itself
+        parts = ["MSH", sep, *parts[1:]][1:] if name == "MSH" else parts[1:]
         segs.append(Segment(name, parts, enc))
     return segs
 
@@ -135,11 +144,12 @@ def _patient(pid: Segment, warnings: list[str]) -> dict[str, Any]:
     return patient
 
 
-def _observation(obx: Segment, subject: str, lab_map: ConceptMap, warnings: list[str],
-                 when: str | None) -> dict[str, Any] | None:
+def _observation(
+    obx: Segment, subject: str, lab_map: ConceptMap, warnings: list[str], when: str | None
+) -> dict[str, Any] | None:
     ident = obx.get(3)
     c = [unescape(x, obx.enc) for x in ident.split(obx.enc[0])]
-    code, text, system = (c + ["", "", ""])[:3]
+    code, text, system = ([*c, "", "", ""])[:3]
     coding: dict[str, str] | None = None
     unit = obx.comp(6, 1) or None
     if system == "LN" and code:
@@ -154,7 +164,8 @@ def _observation(obx: Segment, subject: str, lab_map: ConceptMap, warnings: list
         else:
             warnings.append(f"OBX-3: local code '{code}' has no mapping; kept as text only")
     obs: dict[str, Any] = {
-        "resourceType": "Observation", "status": _STATUS.get(obx.get(11), "final"),
+        "resourceType": "Observation",
+        "status": _STATUS.get(obx.get(11), "final"),
         "code": ({"coding": [coding], "text": text or code} if coding else {"text": text or code}),
         "subject": {"reference": subject},
     }
@@ -192,14 +203,30 @@ def convert(message: str, lab_map: ConceptMap = DEFAULT_LAB_MAP) -> Conversion:
     warnings: list[str] = []
     patient = _patient(pid, warnings)
     pfull = "urn:uuid:00000000-0000-4000-8000-000000000001"
-    entries: list[dict[str, Any]] = [{
-        "fullUrl": pfull, "resource": patient,
-        "request": {"method": "POST", "url": "Patient",
-                    **({"ifNoneExist": "identifier=" + patient["identifier"][0]["value"]}
-                       if patient.get("identifier") and "system" not in patient["identifier"][0]
-                       else ({"ifNoneExist": "identifier=" + patient["identifier"][0]["system"] + "|"
-                              + patient["identifier"][0]["value"]}
-                             if patient.get("identifier") else {}))}}]
+    entries: list[dict[str, Any]] = [
+        {
+            "fullUrl": pfull,
+            "resource": patient,
+            "request": {
+                "method": "POST",
+                "url": "Patient",
+                **(
+                    {"ifNoneExist": "identifier=" + patient["identifier"][0]["value"]}
+                    if patient.get("identifier") and "system" not in patient["identifier"][0]
+                    else (
+                        {
+                            "ifNoneExist": "identifier="
+                            + patient["identifier"][0]["system"]
+                            + "|"
+                            + patient["identifier"][0]["value"]
+                        }
+                        if patient.get("identifier")
+                        else {}
+                    )
+                ),
+            },
+        }
+    ]
     when = _hl7_dt(msh.get(7))
     obr_when = None
     for seg in segs:
@@ -208,5 +235,7 @@ def convert(message: str, lab_map: ConceptMap = DEFAULT_LAB_MAP) -> Conversion:
         elif seg.name == "OBX":
             obs = _observation(seg, pfull, lab_map, warnings, obr_when or when)
             if obs:
-                entries.append({"resource": obs, "request": {"method": "POST", "url": "Observation"}})
+                entries.append(
+                    {"resource": obs, "request": {"method": "POST", "url": "Observation"}}
+                )
     return Conversion({"resourceType": "Bundle", "type": "transaction", "entry": entries}, warnings)

@@ -14,7 +14,7 @@ from fhir_ehr.deid.anonymize import Deidentifier, residual_identifiers
 from fhir_ehr.ips import label
 
 
-class PrivacyViolation(RuntimeError):  # noqa: N818
+class PrivacyViolation(RuntimeError):
     """Raised instead of sending text that still contains direct identifiers."""
 
 
@@ -22,12 +22,19 @@ def render_clinical_text(docs: list[dict[str, Any]]) -> str:
     lines: list[str] = []
     patient = next((d for d in docs if d["resourceType"] == "Patient"), None)
     if patient:
-        lines.append(f"Patient: gender={patient.get('gender', 'unknown')}, "
-                     f"birth year={patient.get('birthDate', 'unknown')}")
-    sections = [("Conditions", "Condition"), ("Allergies", "AllergyIntolerance"),
-                ("Medications", "MedicationRequest"), ("Medication statements", "MedicationStatement"),
-                ("Immunizations", "Immunization"), ("Procedures", "Procedure"),
-                ("Observations", "Observation")]
+        lines.append(
+            f"Patient: gender={patient.get('gender', 'unknown')}, "
+            f"birth year={patient.get('birthDate', 'unknown')}"
+        )
+    sections = [
+        ("Conditions", "Condition"),
+        ("Allergies", "AllergyIntolerance"),
+        ("Medications", "MedicationRequest"),
+        ("Medication statements", "MedicationStatement"),
+        ("Immunizations", "Immunization"),
+        ("Procedures", "Procedure"),
+        ("Observations", "Observation"),
+    ]
     for title, rtype in sections:
         items = [d for d in docs if d["resourceType"] == rtype]
         if items:

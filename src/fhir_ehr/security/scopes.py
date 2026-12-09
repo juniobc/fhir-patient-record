@@ -11,8 +11,13 @@ _SCOPE_RE = re.compile(
 )
 
 ACTION_LETTER = {
-    "read": "r", "vread": "r", "history": "r", "search": "s",
-    "create": "c", "update": "u", "delete": "d",
+    "read": "r",
+    "vread": "r",
+    "history": "r",
+    "search": "s",
+    "create": "c",
+    "update": "u",
+    "delete": "d",
 }
 
 

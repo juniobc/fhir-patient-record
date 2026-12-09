@@ -4,10 +4,21 @@ from __future__ import annotations
 
 #: Types clients may create/update/delete.
 WRITABLE_TYPES: tuple[str, ...] = (
-    "Patient", "Encounter", "Condition", "Observation", "AllergyIntolerance",
-    "MedicationRequest", "MedicationStatement", "Immunization", "Procedure",
-    "DiagnosticReport", "DocumentReference", "Practitioner", "Organization",
-    "Consent", "Provenance",
+    "Patient",
+    "Encounter",
+    "Condition",
+    "Observation",
+    "AllergyIntolerance",
+    "MedicationRequest",
+    "MedicationStatement",
+    "Immunization",
+    "Procedure",
+    "DiagnosticReport",
+    "DocumentReference",
+    "Practitioner",
+    "Organization",
+    "Consent",
+    "Provenance",
 )
 #: Server-generated, read-only through the API.
 SYSTEM_TYPES: tuple[str, ...] = ("AuditEvent",)

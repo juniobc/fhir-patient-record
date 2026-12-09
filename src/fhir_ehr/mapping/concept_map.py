@@ -27,11 +27,14 @@ class ConceptMap:
 
 LOINC = "http://loinc.org"
 #: Example local lab codes of a fictional legacy system.
-DEFAULT_LAB_MAP = ConceptMap.from_rows("urn:example:legacy-lab", {
-    "GLI": Target(LOINC, "2339-0", "Glucose [Mass/volume] in Blood", "mg/dL"),
-    "HB": Target(LOINC, "718-7", "Hemoglobin [Mass/volume] in Blood", "g/dL"),
-    "FC": Target(LOINC, "8867-4", "Heart rate", "/min"),
-    "PESO": Target(LOINC, "29463-7", "Body weight", "kg"),
-    "TEMP": Target(LOINC, "8310-5", "Body temperature", "Cel"),
-    "COLT": Target(LOINC, "2093-3", "Cholesterol [Mass/volume] in Serum or Plasma", "mg/dL"),
-})
+DEFAULT_LAB_MAP = ConceptMap.from_rows(
+    "urn:example:legacy-lab",
+    {
+        "GLI": Target(LOINC, "2339-0", "Glucose [Mass/volume] in Blood", "mg/dL"),
+        "HB": Target(LOINC, "718-7", "Hemoglobin [Mass/volume] in Blood", "g/dL"),
+        "FC": Target(LOINC, "8867-4", "Heart rate", "/min"),
+        "PESO": Target(LOINC, "29463-7", "Body weight", "kg"),
+        "TEMP": Target(LOINC, "8310-5", "Body temperature", "Cel"),
+        "COLT": Target(LOINC, "2093-3", "Cholesterol [Mass/volume] in Serum or Plasma", "mg/dL"),
+    },
+)

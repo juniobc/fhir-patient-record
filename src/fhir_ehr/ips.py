@@ -35,16 +35,27 @@ def _codes(cc: Any) -> set[str]:
 def label(resource: dict[str, Any]) -> str:
     """Human-readable one-liner used in narratives."""
     rtype = resource["resourceType"]
-    cc = (resource.get("code") or resource.get("vaccineCode")
-          or resource.get("medicationCodeableConcept") or resource.get("type"))
+    text: str | None
+    cc = (
+        resource.get("code")
+        or resource.get("vaccineCode")
+        or resource.get("medicationCodeableConcept")
+        or resource.get("type")
+    )
     if rtype == "DiagnosticReport":
         cc = resource.get("code")
     text = None
     if isinstance(cc, dict):
         codings = cc.get("coding", [])
         text = cc.get("text") or next((c.get("display") for c in codings if c.get("display")), None)
-        text = text or next((terminology.lookup(c.get("system", ""), c.get("code", ""))
-                             for c in codings if c.get("code")), None)
+        text = text or next(
+            (
+                terminology.lookup(c.get("system", ""), c.get("code", ""))
+                for c in codings
+                if c.get("code")
+            ),
+            None,
+        )
         text = text or next((c.get("code") for c in codings if c.get("code")), None)
     text = text or rtype
     if rtype == "Observation":
@@ -77,12 +88,22 @@ def _narrative(title: str, items: list[dict[str, Any]], empty_text: str) -> dict
         body = f"<ul>{lis}</ul>"
     else:
         body = f"<p>{escape(empty_text)}</p>"
-    return {"status": "generated",
-            "div": f'<div xmlns="http://www.w3.org/1999/xhtml"><h5>{escape(title)}</h5>{body}</div>'}
+    return {
+        "status": "generated",
+        "div": f'<div xmlns="http://www.w3.org/1999/xhtml"><h5>{escape(title)}</h5>{body}</div>',
+    }
 
 
-def _section(code: str, display: str, title: str, items: list[dict[str, Any]], *, required: bool,
-             empty_text: str, base_url: str) -> dict[str, Any] | None:
+def _section(
+    code: str,
+    display: str,
+    title: str,
+    items: list[dict[str, Any]],
+    *,
+    required: bool,
+    empty_text: str,
+    base_url: str,
+) -> dict[str, Any] | None:
     if not items and not required:
         return None
     sec: dict[str, Any] = {
@@ -93,9 +114,14 @@ def _section(code: str, display: str, title: str, items: list[dict[str, Any]], *
     if items:
         sec["entry"] = [{"reference": f"{base_url}/{r['resourceType']}/{r['id']}"} for r in items]
     else:
-        sec["emptyReason"] = {"coding": [{
-            "system": "http://terminology.hl7.org/CodeSystem/list-empty-reason",
-            "code": "unavailable"}]}
+        sec["emptyReason"] = {
+            "coding": [
+                {
+                    "system": "http://terminology.hl7.org/CodeSystem/list-empty-reason",
+                    "code": "unavailable",
+                }
+            ]
+        }
     return sec
 
 
@@ -107,52 +133,126 @@ def _status_codes(r: dict[str, Any], field: str) -> set[str]:
     return _codes(r.get(field))
 
 
-def build_ips(docs: list[dict[str, Any]], patient_id: str, base_url: str,
-              *, now: datetime | None = None) -> dict[str, Any]:
+def build_ips(
+    docs: list[dict[str, Any]], patient_id: str, base_url: str, *, now: datetime | None = None
+) -> dict[str, Any]:
     now = now or datetime.now(UTC)
     by_type: dict[str, list[dict[str, Any]]] = {}
     for d in docs:
         by_type.setdefault(d["resourceType"], []).append(d)
     patient = next(d for d in by_type.get("Patient", []) if d["id"] == patient_id)
 
-    conditions = [c for c in by_type.get("Condition", [])
-                  if not _status_codes(c, "verificationStatus") & _NOT_INCLUDED]
-    allergies = [a for a in by_type.get("AllergyIntolerance", [])
-                 if not _status_codes(a, "verificationStatus") & _NOT_INCLUDED]
-    meds = [m for m in by_type.get("MedicationRequest", []) if m.get("status") in ("active", "on-hold")]
-    meds += [m for m in by_type.get("MedicationStatement", [])
-             if m.get("status") in ("active", "intended", "on-hold")]
+    conditions = [
+        c
+        for c in by_type.get("Condition", [])
+        if not _status_codes(c, "verificationStatus") & _NOT_INCLUDED
+    ]
+    allergies = [
+        a
+        for a in by_type.get("AllergyIntolerance", [])
+        if not _status_codes(a, "verificationStatus") & _NOT_INCLUDED
+    ]
+    meds = [
+        m for m in by_type.get("MedicationRequest", []) if m.get("status") in ("active", "on-hold")
+    ]
+    meds += [
+        m
+        for m in by_type.get("MedicationStatement", [])
+        if m.get("status") in ("active", "intended", "on-hold")
+    ]
     imms = [i for i in by_type.get("Immunization", []) if i.get("status") == "completed"]
     procs = [p for p in by_type.get("Procedure", []) if p.get("status") == "completed"]
-    vitals = [o for o in by_type.get("Observation", []) if _has_category(o, "vital-signs")
-              and o.get("status") != "entered-in-error"]
-    labs = [o for o in by_type.get("Observation", []) if _has_category(o, "laboratory")
-            and o.get("status") != "entered-in-error"]
+    vitals = [
+        o
+        for o in by_type.get("Observation", [])
+        if _has_category(o, "vital-signs") and o.get("status") != "entered-in-error"
+    ]
+    labs = [
+        o
+        for o in by_type.get("Observation", [])
+        if _has_category(o, "laboratory") and o.get("status") != "entered-in-error"
+    ]
     results = [*by_type.get("DiagnosticReport", []), *labs]
 
-    sections = [s for s in (
-        _section("11450-4", "Problem list - Reported", "Active Problems", conditions,
-                 required=True, empty_text="No information about problems.", base_url=base_url),
-        _section("48765-2", "Allergies and adverse reactions Document", "Allergies and Intolerances",
-                 allergies, required=True, empty_text="No information about allergies.",
-                 base_url=base_url),
-        _section("10160-0", "History of Medication use Narrative", "Medication Summary", meds,
-                 required=True, empty_text="No information about medications.", base_url=base_url),
-        _section("11369-6", "History of Immunization note", "Immunizations", imms,
-                 required=False, empty_text="", base_url=base_url),
-        _section("30954-2", "Relevant diagnostic tests/laboratory data note", "Results", results,
-                 required=False, empty_text="", base_url=base_url),
-        _section("47519-4", "History of Procedures Document", "History of Procedures", procs,
-                 required=False, empty_text="", base_url=base_url),
-        _section("8716-3", "Vital signs", "Vital Signs", vitals,
-                 required=False, empty_text="", base_url=base_url),
-    ) if s]
+    sections = [
+        s
+        for s in (
+            _section(
+                "11450-4",
+                "Problem list - Reported",
+                "Active Problems",
+                conditions,
+                required=True,
+                empty_text="No information about problems.",
+                base_url=base_url,
+            ),
+            _section(
+                "48765-2",
+                "Allergies and adverse reactions Document",
+                "Allergies and Intolerances",
+                allergies,
+                required=True,
+                empty_text="No information about allergies.",
+                base_url=base_url,
+            ),
+            _section(
+                "10160-0",
+                "History of Medication use Narrative",
+                "Medication Summary",
+                meds,
+                required=True,
+                empty_text="No information about medications.",
+                base_url=base_url,
+            ),
+            _section(
+                "11369-6",
+                "History of Immunization note",
+                "Immunizations",
+                imms,
+                required=False,
+                empty_text="",
+                base_url=base_url,
+            ),
+            _section(
+                "30954-2",
+                "Relevant diagnostic tests/laboratory data note",
+                "Results",
+                results,
+                required=False,
+                empty_text="",
+                base_url=base_url,
+            ),
+            _section(
+                "47519-4",
+                "History of Procedures Document",
+                "History of Procedures",
+                procs,
+                required=False,
+                empty_text="",
+                base_url=base_url,
+            ),
+            _section(
+                "8716-3",
+                "Vital signs",
+                "Vital Signs",
+                vitals,
+                required=False,
+                empty_text="",
+                base_url=base_url,
+            ),
+        )
+        if s
+    ]
 
-    listed = {(r["resourceType"], r["id"]) for sec in sections for r in
-              _section_resources(sec, docs)}
+    listed = {
+        (r["resourceType"], r["id"]) for sec in sections for r in _section_resources(sec, docs)
+    }
     # one-hop-at-a-time closure over references so the document is self-contained
-    index = {(d["resourceType"], d["id"]): d for d in docs
-             if d["resourceType"] not in ("Consent", "Provenance", "AuditEvent", "DocumentReference")}
+    index = {
+        (d["resourceType"], d["id"]): d
+        for d in docs
+        if d["resourceType"] not in ("Consent", "Provenance", "AuditEvent", "DocumentReference")
+    }
     included: dict[tuple[str, str], dict[str, Any]] = {("Patient", patient_id): patient}
     frontier = [patient, *(index[k] for k in listed if k in index)]
     while frontier:
@@ -164,9 +264,9 @@ def build_ips(docs: list[dict[str, Any]], patient_id: str, base_url: str,
             if sr and sr in index and sr not in included:
                 included[sr] = index[sr]
                 frontier.append(index[sr])
-    for k in listed:
-        if k in index:
-            included.setdefault(k, index[k])
+    for key_ in listed:
+        if key_ in index:
+            included.setdefault(key_, index[key_])
 
     custodian = None
     mo = (patient.get("managingOrganization") or {}).get("reference")
@@ -180,7 +280,9 @@ def build_ips(docs: list[dict[str, Any]], patient_id: str, base_url: str,
         "id": str(uuid.uuid4()),
         "meta": {"profile": [f"{IPS}/Composition-uv-ips"]},
         "status": "final",
-        "type": {"coding": [{"system": LOINC, "code": "60591-5", "display": "Patient summary Document"}]},
+        "type": {
+            "coding": [{"system": LOINC, "code": "60591-5", "display": "Patient summary Document"}]
+        },
         "subject": {"reference": f"Patient/{patient_id}"},
         "date": fhir_instant(now),
         "author": author or [{"display": "fhir-patient-record (automated summary)"}],
@@ -192,12 +294,15 @@ def build_ips(docs: list[dict[str, Any]], patient_id: str, base_url: str,
     composition.pop("attester")
     if custodian:
         composition["custodian"] = custodian
-    composition["text"] = {"status": "generated", "div":
-                           '<div xmlns="http://www.w3.org/1999/xhtml"><p>International Patient '
-                           "Summary (synthetic data)</p></div>"}
+    composition["text"] = {
+        "status": "generated",
+        "div": '<div xmlns="http://www.w3.org/1999/xhtml"><p>International Patient '
+        "Summary (synthetic data)</p></div>",
+    }
 
     entries: list[dict[str, Any]] = [
-        {"fullUrl": f"urn:uuid:{composition['id']}", "resource": composition}]
+        {"fullUrl": f"urn:uuid:{composition['id']}", "resource": composition}
+    ]
     entries.append({"fullUrl": f"{base_url}/Patient/{patient_id}", "resource": patient})
     for (rtype, rid), res in sorted(included.items()):
         if (rtype, rid) == ("Patient", patient_id):

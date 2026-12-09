@@ -23,8 +23,9 @@ def _date(v: str) -> str | None:
         return None
 
 
-def convert(patients_csv: str, exams_csv: str, lab_map: ConceptMap = DEFAULT_LAB_MAP
-            ) -> tuple[dict[str, Any], list[str]]:
+def convert(
+    patients_csv: str, exams_csv: str, lab_map: ConceptMap = DEFAULT_LAB_MAP
+) -> tuple[dict[str, Any], list[str]]:
     warnings: list[str] = []
     entries: list[dict[str, Any]] = []
     urn: dict[str, str] = {}
@@ -39,8 +40,11 @@ def convert(patients_csv: str, exams_csv: str, lab_map: ConceptMap = DEFAULT_LAB
             "identifier": [{"system": LEGACY_SYSTEM, "value": pid}],
         }
         if parts:
-            patient["name"] = [{"family": parts[-1], "given": parts[:-1]} if len(parts) > 1
-                               else {"family": parts[0]}]
+            patient["name"] = [
+                {"family": parts[-1], "given": parts[:-1]}
+                if len(parts) > 1
+                else {"family": parts[0]}
+            ]
         sex = (row.get("sexo") or "").strip().upper()
         patient["gender"] = {"M": "male", "F": "female"}.get(sex, "unknown")
         if sex and sex not in ("M", "F"):
@@ -54,9 +58,17 @@ def convert(patients_csv: str, exams_csv: str, lab_map: ConceptMap = DEFAULT_LAB
             patient["address"] = [{"city": row["cidade"].strip()}]
         full = f"urn:uuid:legacy-{pid}"
         urn[pid] = full
-        entries.append({"fullUrl": full, "resource": patient,
-                        "request": {"method": "POST", "url": "Patient",
-                                    "ifNoneExist": f"identifier={LEGACY_SYSTEM}|{pid}"}})
+        entries.append(
+            {
+                "fullUrl": full,
+                "resource": patient,
+                "request": {
+                    "method": "POST",
+                    "url": "Patient",
+                    "ifNoneExist": f"identifier={LEGACY_SYSTEM}|{pid}",
+                },
+            }
+        )
     for n, row in enumerate(csv.DictReader(io.StringIO(exams_csv), delimiter=";"), start=2):
         pid = (row.get("paciente_id") or "").strip()
         if pid not in urn:
@@ -74,12 +86,20 @@ def convert(patients_csv: str, exams_csv: str, lab_map: ConceptMap = DEFAULT_LAB
             continue
         unit = (row.get("unidade") or "").strip() or target.unit or ""
         obs: dict[str, Any] = {
-            "resourceType": "Observation", "status": "final",
-            "code": {"coding": [{"system": target.system, "code": target.code,
-                                 "display": target.display}]},
+            "resourceType": "Observation",
+            "status": "final",
+            "code": {
+                "coding": [
+                    {"system": target.system, "code": target.code, "display": target.display}
+                ]
+            },
             "subject": {"reference": urn[pid]},
-            "valueQuantity": {"value": value, "unit": unit,
-                              "system": "http://unitsofmeasure.org", "code": unit},
+            "valueQuantity": {
+                "value": value,
+                "unit": unit,
+                "system": "http://unitsofmeasure.org",
+                "code": unit,
+            },
         }
         if date:
             obs["effectiveDateTime"] = date

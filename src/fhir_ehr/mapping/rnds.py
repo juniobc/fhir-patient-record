@@ -26,8 +26,7 @@ RNDS_URIS: dict[str, str] = {
     "cnes": "http://cnes.datasus.gov.br/id",
     "patient_profile": "http://www.saude.gov.br/fhir/r4/StructureDefinition/BRIndividuo-1.0",
     "practitioner_profile": "http://www.saude.gov.br/fhir/r4/StructureDefinition/BRProfissional-1.0",
-    "organization_profile":
-        "http://www.saude.gov.br/fhir/r4/StructureDefinition/BREstabelecimentoSaude-1.0",
+    "organization_profile": "http://www.saude.gov.br/fhir/r4/StructureDefinition/BREstabelecimentoSaude-1.0",
     "icd10": "http://www.saude.gov.br/fhir/r4/CodeSystem/BRCID10",
 }
 WHO_ICD10 = "http://hl7.org/fhir/sid/icd-10"
@@ -70,24 +69,30 @@ def valid_cns(value: str) -> bool:
     return False
 
 
-def to_rnds_patient(patient: dict[str, Any], *, cpf: str | None = None,
-                    cns: str | None = None) -> dict[str, Any]:
+def to_rnds_patient(
+    patient: dict[str, Any], *, cpf: str | None = None, cns: str | None = None
+) -> dict[str, Any]:
     """Return a copy of ``patient`` shaped for RNDS: national identifiers + profile claim."""
     if not cpf and not cns:
         raise RndsMappingError("RNDS requires at least a CPF or a CNS for the individual")
     out = copy.deepcopy(patient)
-    idents = [i for i in out.get("identifier", []) if i.get("system") not in
-              (RNDS_URIS["cpf"], RNDS_URIS["cns"])]
+    idents = [
+        i
+        for i in out.get("identifier", [])
+        if i.get("system") not in (RNDS_URIS["cpf"], RNDS_URIS["cns"])
+    ]
     if cpf:
         if not valid_cpf(cpf):
             raise RndsMappingError("CPF check digits are invalid")
-        idents.append({"use": "official", "system": RNDS_URIS["cpf"],
-                       "value": re.sub(r"\D", "", cpf)})
+        idents.append(
+            {"use": "official", "system": RNDS_URIS["cpf"], "value": re.sub(r"\D", "", cpf)}
+        )
     if cns:
         if not valid_cns(cns):
             raise RndsMappingError("CNS check digits are invalid")
-        idents.append({"use": "official", "system": RNDS_URIS["cns"],
-                       "value": re.sub(r"\D", "", cns)})
+        idents.append(
+            {"use": "official", "system": RNDS_URIS["cns"], "value": re.sub(r"\D", "", cns)}
+        )
     out["identifier"] = idents
     meta = out.setdefault("meta", {})
     meta["profile"] = [RNDS_URIS["patient_profile"]]
@@ -103,8 +108,9 @@ def to_rnds_condition(condition: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def to_rnds_documents(docs: list[dict[str, Any]], identifiers: dict[str, dict[str, str]]
-                      ) -> list[dict[str, Any]]:
+def to_rnds_documents(
+    docs: list[dict[str, Any]], identifiers: dict[str, dict[str, str]]
+) -> list[dict[str, Any]]:
     """Map a patient's compartment. ``identifiers`` maps ``Patient/<id>`` -> {"cpf":..,"cns":..}
     (national ids live outside this store on purpose: the demo store never keeps them)."""
     out = []
@@ -115,7 +121,15 @@ def to_rnds_documents(docs: list[dict[str, Any]], identifiers: dict[str, dict[st
             out.append(to_rnds_patient(d, cpf=ids.get("cpf"), cns=ids.get("cns")))
         elif t == "Condition":
             out.append(to_rnds_condition(d))
-        elif t in ("Practitioner", "Organization", "Observation", "Immunization",
-                   "AllergyIntolerance", "MedicationRequest", "Procedure", "Encounter"):
+        elif t in (
+            "Practitioner",
+            "Organization",
+            "Observation",
+            "Immunization",
+            "AllergyIntolerance",
+            "MedicationRequest",
+            "Procedure",
+            "Encounter",
+        ):
             out.append(copy.deepcopy(d))
     return out

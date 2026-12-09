@@ -69,12 +69,18 @@ class AccessPolicy:
     def _active_consents(self) -> list[tuple[str, dict[str, Any]]]:
         if self._consents is None:
             now = utcnow()
-            rows = self.session.scalars(select(ResourceRow).where(
-                ResourceRow.resource_type == "Consent", ResourceRow.deleted.is_(False),
-                ResourceRow.patient_id.is_not(None)))
+            rows = self.session.scalars(
+                select(ResourceRow).where(
+                    ResourceRow.resource_type == "Consent",
+                    ResourceRow.deleted.is_(False),
+                    ResourceRow.patient_id.is_not(None),
+                )
+            )
             self._consents = [
-                {"patient": r.patient_id, "doc": r.data} for r in rows
-                if r.data and r.data.get("status") == "active" and _in_period(r.data, now)]
+                {"patient": r.patient_id, "doc": r.data}
+                for r in rows
+                if r.data and r.data.get("status") == "active" and _in_period(r.data, now)
+            ]
         return [(c["patient"], c["doc"]) for c in self._consents]
 
     def _consent_blocks(self, patient_id: str) -> bool:
@@ -89,7 +95,8 @@ class AccessPolicy:
         if self.settings.consent_policy == "opt-in":
             return not any(
                 c.get("provision", {}).get("type") == "permit" and _actor_match(c, p) is not False
-                for _pid, c in mine)
+                for _pid, c in mine
+            )
         return False
 
     def _can_break_glass(self) -> bool:
@@ -120,8 +127,14 @@ class AccessPolicy:
     def _compartment_restricted(self, contexts: list[str]) -> bool:
         return self.principal.has_role("patient") or all(c == "patient" for c in contexts)
 
-    def check(self, action: str, rtype: str, patient_id: str | None = None,
-              *, own_patient_resource: bool = False) -> None:
+    def check(
+        self,
+        action: str,
+        rtype: str,
+        patient_id: str | None = None,
+        *,
+        own_patient_resource: bool = False,
+    ) -> None:
         """Raise 403 unless ``action`` on ``rtype`` (belonging to ``patient_id``) is allowed."""
         p = self.principal
         if not role_allows(p.roles, action, rtype):
@@ -178,8 +191,9 @@ class AccessPolicy:
 
         return clauses
 
-    def _consent_clauses(self, R: Any, denied: set[str], allowed: set[str] | None
-                         ) -> list[ColumnElement[bool]]:
+    def _consent_clauses(
+        self, R: Any, denied: set[str], allowed: set[str] | None
+    ) -> list[ColumnElement[bool]]:
         out: list[ColumnElement[bool]] = []
         if denied:
             out.append(or_(R.patient_id.is_(None), R.patient_id.notin_(denied)))

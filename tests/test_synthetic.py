@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from datetime import date
 
+from tests.conftest import Api  # noqa: F401
+
 from fhir_ehr.fhir import validation
 from fhir_ehr.synthetic.generator import generate, reference_bundle
-from tests.conftest import Api  # noqa: F401
 
 
 def test_generator_is_deterministic_and_valid():
@@ -13,18 +14,30 @@ def test_generator_is_deterministic_and_valid():
     assert a == b
     assert generate(12, seed=8, today=date(2026, 1, 1)) != a
     kinds = set()
-    for bundle in a + [reference_bundle()]:
+    for bundle in [*a, reference_bundle()]:
         for e in bundle["entry"]:
             res = e["resource"]
             kinds.add(res["resourceType"])
             if "id" in res:
                 continue
-            errors = [i for i in validation.validate(res) if i["severity"] == "error"
-                      and "required by this server" not in i["diagnostics"]
-                      and "urn:uuid" not in str(res)]
+            errors = [
+                i
+                for i in validation.validate(res)
+                if i["severity"] == "error"
+                and "required by this server" not in i["diagnostics"]
+                and "urn:uuid" not in str(res)
+            ]
             assert not errors, (res["resourceType"], errors)
-    assert {"Patient", "Encounter", "Observation", "Condition", "MedicationRequest",
-            "DiagnosticReport", "Immunization", "DocumentReference"} <= kinds
+    assert {
+        "Patient",
+        "Encounter",
+        "Observation",
+        "Condition",
+        "MedicationRequest",
+        "DiagnosticReport",
+        "Immunization",
+        "DocumentReference",
+    } <= kinds
 
 
 def test_no_real_looking_identifiers():
@@ -45,8 +58,15 @@ def test_seed_loads_through_the_api_pipeline(api):
     principal = Principal("seed", frozenset({"system"}), parse_scopes("system/*.cruds"))
     with app.state.session_factory() as session:
         store = Store(session, api.settings)
-        svc = FhirService(Ctx(session, api.settings, principal, store,
-                              AccessPolicy(session, api.settings, principal)))
+        svc = FhirService(
+            Ctx(
+                session,
+                api.settings,
+                principal,
+                store,
+                AccessPolicy(session, api.settings, principal),
+            )
+        )
         process_bundle(svc, reference_bundle())
         for bundle in generate(5, seed=3):
             out = process_bundle(svc, bundle)
