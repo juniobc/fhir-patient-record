@@ -88,7 +88,7 @@ uvicorn fhir_ehr.api.app:app_factory --factory --reload
 
 ```bash
 # 1. a token from the built-in demo authorisation server (development only)
-TOKEN=$(curl -s -X POST localhost:8000/auth/token \
+TOKEN=$(curl -s -X POST 'localhost:8000/$ingest' -H "Authorization: Bearer $TOKEN" \n     -H "Content-Type: application/xml" --data-binary @summary.cda.xml
   -d "grant_type=password&username=dr.alves&password=demo-password" | jq -r .access_token)
 AUTH="Authorization: Bearer $TOKEN"
 
