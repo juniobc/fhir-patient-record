@@ -188,6 +188,38 @@ preserving date shifts), the LLM gateway, mappers, migrations-vs-models drift, a
 (GitHub Actions) runs lint, typing, tests on Python 3.12/3.13 × SQLite/PostgreSQL, a Docker Compose
 smoke test, and the optional HL7 validator job.
 
+## MCP server (for AI assistants)
+
+`fhir-ehr-mcp` exposes the record to any MCP client (stdio, or `--http` for streamable HTTP). It is a
+**read-only client of the REST API**: it acts with the bearer token you give it, so scopes, roles,
+Consent and AuditEvent apply exactly as for any other caller. Install with `pip install ".[mcp]"`.
+
+| Tool | Purpose |
+|---|---|
+| `search_resources`, `get_resource` | FHIR search / read (compact results by default) |
+| `patient_summary`, `patient_everything` | IPS document, compartment overview |
+| `deidentified_record` | anonymised or pseudonymised copy, safe to give a model |
+| `lookup_code` | terminology lookup |
+| `ask_about_patient` | question answered by *your* model, only if `FHIR_LLM_MODEL` is set; the record is de-identified and leak-checked first, otherwise nothing is sent |
+
+```bash
+export FHIR_BASE_URL=http://localhost:8000 FHIR_TOKEN=<bearer token>
+export FHIR_MCP_DEID_ONLY=1      # optional: expose only the de-identified tools
+fhir-ehr-mcp
+```
+
+**Which model answers is the operator's choice** (`FHIR_LLM_PROVIDER`; plain HTTPS, no vendor SDK):
+
+| Provider | Example |
+|---|---|
+| Local, nothing leaves the machine (Ollama, llama.cpp, LM Studio, vLLM) | `FHIR_LLM_MODEL=llama3.1:8b` (default endpoint `http://localhost:11434/v1`) |
+| `openai` | `FHIR_LLM_PROVIDER=openai FHIR_LLM_MODEL=<model> FHIR_LLM_API_KEY=...` |
+| `anthropic` | `FHIR_LLM_PROVIDER=anthropic FHIR_LLM_MODEL=<model> FHIR_LLM_API_KEY=...` |
+| `gemini` | `FHIR_LLM_PROVIDER=gemini FHIR_LLM_MODEL=<model> FHIR_LLM_API_KEY=...` |
+
+De-identification is best-effort, not a legal guarantee. With a hosted provider the operator is
+responsible for that provider's data-processing terms; prefer a local model for real data.
+
 ## Configuration
 
 All settings are `EHR_*` environment variables (see [`config.py`](src/fhir_ehr/config.py) and
@@ -223,7 +255,8 @@ src/fhir_ehr/
   api/          FastAPI app, routes, request plumbing (operate()), CapabilityStatement
   fhir/         validation · search params & engine · store (versioning) · bundles · errors
   security/     scopes · roles · policy (consent) · tokens · audit/provenance
-  deid/         de-identification · LLM gateway
+  deid/         de-identification · LLM gateway · model providers
+  mcp_server.py MCP server (read-only client of the REST API)
   mapping/      HL7 v2 · legacy CSV · concept map · RNDS
   synthetic/    deterministic fictional data generator
   terminology/  curated code systems & value sets
