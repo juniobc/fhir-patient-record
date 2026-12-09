@@ -17,6 +17,7 @@ from html import escape
 from typing import Any
 
 from fhir_ehr.fhir.util import fhir_instant, split_reference, walk_references
+from fhir_ehr.terminology import service as terminology
 
 IPS = "http://hl7.org/fhir/uv/ips/StructureDefinition"
 LOINC = "http://loinc.org"
@@ -40,9 +41,11 @@ def label(resource: dict[str, Any]) -> str:
         cc = resource.get("code")
     text = None
     if isinstance(cc, dict):
-        text = cc.get("text") or next((c.get("display") for c in cc.get("coding", [])
-                                       if c.get("display")), None)
-        text = text or next((c.get("code") for c in cc.get("coding", []) if c.get("code")), None)
+        codings = cc.get("coding", [])
+        text = cc.get("text") or next((c.get("display") for c in codings if c.get("display")), None)
+        text = text or next((terminology.lookup(c.get("system", ""), c.get("code", ""))
+                             for c in codings if c.get("code")), None)
+        text = text or next((c.get("code") for c in codings if c.get("code")), None)
     text = text or rtype
     if rtype == "Observation":
         if "valueQuantity" in resource:

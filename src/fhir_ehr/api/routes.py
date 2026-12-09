@@ -23,6 +23,7 @@ from fhir_ehr.fhir.bundle import process_bundle
 from fhir_ehr.fhir.errors import FhirError, invalid, not_found, operation_outcome
 from fhir_ehr.fhir.store import Stored
 from fhir_ehr.ips import build_ips
+from fhir_ehr.mapping import hl7v2, legacy_csv
 from fhir_ehr.security.demo import DEFAULT_SCOPE, DEMO_USERS
 from fhir_ehr.security.principal import Principal
 from fhir_ehr.security.scopes import is_resource_scope
@@ -228,6 +229,41 @@ def deidentify(pid: str, request: Request, who: Auth,
                 "entry": [{"resource": r} for r in out]}
 
     return fhir_response(operate(request, who, "operation", "Patient", run, target=("Patient", pid)))
+
+
+# ------------------------------------------------------------------------ conversion
+
+@router.post("/$convert-hl7v2", tags=["Mapping"],
+             summary="Convert an HL7 v2 ADT^A01 / ORU^R01 message to a FHIR transaction Bundle")
+async def convert_hl7v2(request: Request, who: Auth) -> Response:
+    """Stateless: nothing is stored. POST the raw message as ``text/plain``; process the
+    returned Bundle with ``POST /`` to import it."""
+    if not who.has_role("clinician", "system"):
+        raise FhirError(403, "forbidden", "Conversion requires a clinician or system role")
+    raw = (await request.body()).decode("utf-8", errors="replace")
+    try:
+        result = hl7v2.convert(raw)
+    except hl7v2.Hl7Error as exc:
+        raise invalid(str(exc)) from exc
+    resp = fhir_response(result.bundle)
+    if result.warnings:
+        resp.headers["X-Conversion-Warnings"] = " | ".join(result.warnings)[:2000]
+    return resp
+
+
+@router.post("/$convert-legacy-csv", tags=["Mapping"],
+             summary="Convert legacy patients/exams CSV (semicolon separated) to a Bundle")
+def convert_legacy_csv(who: Auth, body: Body) -> Response:
+    if not who.has_role("clinician", "system"):
+        raise FhirError(403, "forbidden", "Conversion requires a clinician or system role")
+    if not isinstance(body, dict) or not isinstance(body.get("patients"), str) \
+            or not isinstance(body.get("exams"), str):
+        raise invalid('Body must be {"patients": "<csv>", "exams": "<csv>"}')
+    bundle, warnings = legacy_csv.convert(body["patients"], body["exams"])
+    resp = fhir_response(bundle)
+    if warnings:
+        resp.headers["X-Conversion-Warnings"] = " | ".join(warnings)[:2000]
+    return resp
 
 
 # ------------------------------------------------------------------------- system

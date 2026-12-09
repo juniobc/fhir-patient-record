@@ -1,0 +1,58 @@
+"""Command line helpers: ``fhir-ehr seed`` and ``fhir-ehr openapi``."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+
+from fhir_ehr.api.app import create_app
+from fhir_ehr.config import get_settings
+from fhir_ehr.db import create_schema
+from fhir_ehr.fhir.bundle import process_bundle
+from fhir_ehr.fhir.store import Store
+from fhir_ehr.security.policy import AccessPolicy
+from fhir_ehr.security.principal import Principal
+from fhir_ehr.security.scopes import parse_scopes
+from fhir_ehr.service import Ctx, FhirService
+from fhir_ehr.synthetic.generator import generate, reference_bundle
+
+
+def seed(patients: int, seed_value: int) -> int:
+    """Load synthetic data in-process (through the same validation/authorisation path)."""
+    settings = get_settings()
+    app = create_app(settings)
+    create_schema(app.state.engine)
+    principal = Principal("seed-script", frozenset({"system"}), parse_scopes("system/*.cruds"))
+    done = 0
+    with app.state.session_factory() as session:
+        store = Store(session, settings)
+        svc = FhirService(Ctx(session, settings, principal, store,
+                              AccessPolicy(session, settings, principal)))
+        process_bundle(svc, reference_bundle())
+        session.commit()
+        for bundle in generate(patients, seed_value):
+            process_bundle(svc, bundle)
+            session.commit()
+            done += 1
+    return done
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="fhir-ehr")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    sp = sub.add_parser("seed", help="load synthetic patients into the configured database")
+    sp.add_argument("--patients", type=int, default=25)
+    sp.add_argument("--seed", type=int, default=42)
+    sub.add_parser("openapi", help="print the OpenAPI document")
+    args = parser.parse_args(argv)
+    if args.cmd == "seed":
+        n = seed(args.patients, args.seed)
+        print(f"Loaded {n} synthetic patients (+ reference organisations/practitioners).")
+        return 0
+    json.dump(create_app().openapi(), sys.stdout, indent=2)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
