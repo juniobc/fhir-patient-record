@@ -19,6 +19,7 @@ from fhir_ehr.api.deps import (
 )
 from fhir_ehr.deid.anonymize import Deidentifier
 from fhir_ehr.fhir import resources as R
+from fhir_ehr.fhir import validation
 from fhir_ehr.fhir.bundle import process_bundle
 from fhir_ehr.fhir.errors import FhirError, invalid, not_found, operation_outcome
 from fhir_ehr.fhir.store import Stored
@@ -26,6 +27,7 @@ from fhir_ehr.ips import build_ips
 from fhir_ehr.mapping import hl7v2, legacy_csv
 from fhir_ehr.security.demo import DEFAULT_SCOPE, DEMO_USERS
 from fhir_ehr.security.principal import Principal
+from fhir_ehr.security.roles import role_allows
 from fhir_ehr.security.scopes import is_resource_scope
 from fhir_ehr.security.tokens import issue_token
 from fhir_ehr.terminology import data as tdata
@@ -427,6 +429,25 @@ def search(
             lambda svc: svc.search(rtype, pairs, self_query=q, lenient=lenient),
             query=q,
         )
+    )
+
+
+@router.post(
+    "/{rtype}/$validate", tags=["Resources"], summary="Validate a resource without storing it"
+)
+def validate_resource(rtype: str, who: Auth, body: Body) -> Response:
+    """Structure, required bindings and invariants; returns an ``OperationOutcome``."""
+    _check_type(rtype)
+    if not role_allows(who.roles, "create", rtype):
+        raise FhirError(403, "forbidden", f"Role(s) {sorted(who.roles)} may not write {rtype}")
+    if not isinstance(body, dict) or body.get("resourceType") != rtype:
+        raise invalid(f"Body must be a {rtype} resource", ["resourceType"])
+    issues = validation.validate(body)
+    if not issues:
+        return fhir_response(operation_outcome("All OK"))
+    errors = any(i["severity"] == "error" for i in issues)
+    return fhir_response(
+        {"resourceType": "OperationOutcome", "issue": issues}, 200 if not errors else 422
     )
 
 

@@ -3,7 +3,6 @@ from __future__ import annotations
 import threading
 
 from fastapi.testclient import TestClient
-
 from tests.conftest import patient_doc
 
 

@@ -302,3 +302,26 @@ def test_unknown_route_returns_operation_outcome(api):
     assert r.status_code == 404 and r.json()["resourceType"] == "OperationOutcome"
     r = api.client.get("/Patient?_count=abc", headers=api.system())
     assert r.status_code == 400
+
+
+def test_validate_operation_does_not_store(api):
+    h = api.system()
+    ok = api.client.post("/Patient/$validate", json=patient_doc(), headers=h)
+    assert ok.status_code == 200 and ok.json()["issue"][0]["severity"] == "information"
+    bad = api.client.post(
+        "/Patient/$validate", json={"resourceType": "Patient", "gender": "zzz"}, headers=h
+    )
+    assert bad.status_code == 422 and bad.json()["issue"][0]["code"] == "code-invalid"
+    assert api.client.get("/Patient?_summary=count", headers=h).json()["total"] == 0
+    assert (
+        api.client.post(
+            "/Patient/$validate", json=patient_doc(), headers=api.role("auditor")
+        ).status_code
+        == 403
+    )
+    assert (
+        api.client.post(
+            "/Patient/$validate", json={"resourceType": "Observation"}, headers=h
+        ).status_code
+        == 400
+    )
