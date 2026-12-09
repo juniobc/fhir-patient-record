@@ -34,7 +34,7 @@ AI use, and mapping from legacy formats (HL7 v2, CSV) and to the Brazilian RNDS.
 flowchart LR
     C[Client / SMART app] -->|Bearer JWT| API
     subgraph API[FastAPI]
-        R[Routes<br/>REST + operations] --> OP[operate&#40;&#41;<br/>one transaction]
+        R[Routes<br/>REST + operations] --> OP["operate()<br/>one transaction"]
     end
     OP --> SVC[FhirService<br/>authorise + note touched]
     SVC --> POL[AccessPolicy<br/>role · scope · compartment · consent]
