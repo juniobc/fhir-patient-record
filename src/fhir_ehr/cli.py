@@ -55,7 +55,23 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--seed", type=int, default=42)
     sp.add_argument("--force", action="store_true", help="load even if patients already exist")
     sub.add_parser("openapi", help="print the OpenAPI document")
+    dp = sub.add_parser("demo", help="start the server and open the assistant with a guided tour")
+    dp.add_argument("--port", type=int, default=8000)
+    dp.add_argument("--patients", type=int, default=12)
+    dp.add_argument("--browser", action="store_true", help="open the web browser, not a window")
+    dp.add_argument("--no-tour", action="store_true", help="do not start the guided tour")
+    dp.add_argument("--speed", type=float, default=1.0, help="tour speed multiplier")
     args = parser.parse_args(argv)
+    if args.cmd == "demo":
+        from fhir_ehr.demo import run
+
+        return run(
+            port=args.port,
+            patients=args.patients,
+            window=not args.browser,
+            tour=not args.no_tour,
+            speed=args.speed,
+        )
     if args.cmd == "seed":
         n = seed(args.patients, args.seed, force=args.force)
         if n:

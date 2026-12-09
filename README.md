@@ -218,6 +218,27 @@ preserving date shifts), the LLM gateway, mappers, migrations-vs-models drift, a
 (GitHub Actions) runs lint, typing, tests on Python 3.12/3.13 × SQLite/PostgreSQL, a Docker Compose
 smoke test, and the optional HL7 validator job.
 
+## Clinical Assistant (guided tour and desktop window)
+
+One command starts the server, loads synthetic patients and opens the assistant, which walks you
+through everything the system does by actually doing it (search, summary, whole record, code lookup,
+role-based refusal, de-identification, reading a CDA document into a FHIR draft and importing it,
+the integration manual, the audit trail). It speaks English or Portuguese, can read aloud, and has
+pause and skip controls.
+
+```bash
+pip install ".[desktop]"     # native window via pywebview (WebView2 on Windows)
+fhir-ehr demo                # window + auto-started tour
+fhir-ehr demo --browser      # same, in the default web browser
+fhir-ehr demo --no-tour      # just the assistant
+```
+
+The assistant runs every action through the same service layer as the REST API, under the caller's
+token, so role, scope and Consent apply and every access is audited. A hosted model is only used for
+planning if `EHR_ASSISTANT_ALLOW_REMOTE_LLM=true`, and then it sees only the user's sentence.
+Ask it "how do I integrate?" and it returns the manual for the running server
+(also at `/assistant/manual.md`).
+
 ## MCP server (for AI assistants)
 
 `fhir-ehr-mcp` exposes the record to any MCP client (stdio, or `--http` for streamable HTTP). It is a

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b4f8f">
+<title>Clinical Assistant · fhir-patient-record</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='12' y='14' width='40' height='28' rx='14' fill='%23f4f6f9' stroke='%23d7dce6'/%3E%3Crect x='19' y='22' width='26' height='14' rx='7' fill='%23161b26'/%3E%3Ccircle cx='26.5' cy='29' r='3.4' fill='%2333e6c2'/%3E%3Ccircle cx='37.5' cy='29' r='3.4' fill='%2333e6c2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/assistant/app.css">
+</head>
+<body>
+<header class="ceu">
+  <div class="topo">
+    <div class="marca"><svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect x="12" y="14" width="40" height="28" rx="14" fill="#f4f6f9" stroke="#d7dce6" stroke-width="1.5"/><rect x="19" y="22" width="26" height="14" rx="7" fill="#161b26"/><circle cx="26.5" cy="29" r="3.4" fill="#33e6c2"/><circle cx="37.5" cy="29" r="3.4" fill="#33e6c2"/></svg><span>fhir-patient-record</span></div>
+    <div class="lang"><button id="lang-en" type="button">EN</button><button id="lang-pt" type="button">PT</button></div>
+  </div>
+  <div class="saud">
+    <span class="pilula" id="pill"></span>
+    <h1 id="h1"></h1>
+    <p id="tagline"></p>
+    <div class="duobt"><button id="tour-btn" type="button" class="b p"></button></div>
+  </div>
+</header>
+
+<main class="miolo">
+  <section class="pilha">
+    <div id="login" class="destaque">
+      <h2 id="login-title"></h2>
+      <p id="login-text" class="mini"></p>
+      <div class="duobt"><button id="demo-login" type="button" class="b p"></button></div>
+      <label class="campo"><span id="token-label"></span>
+        <input id="token-input" type="password" autocomplete="off" spellcheck="false">
+      </label>
+      <div class="duobt"><button id="token-go" type="button" class="b c"></button></div>
+      <p id="login-error" class="erro" hidden></p>
+    </div>
+
+    <div id="chat" class="destaque" hidden>
+      <div id="chips" class="chips"></div>
+      <form id="form" class="linhaform" autocomplete="off">
+        <input id="msg" type="text" maxlength="600" spellcheck="false">
+        <button type="submit" class="b p" id="send"></button>
+      </form>
+      <p id="reply" class="reply" aria-live="polite" hidden></p>
+      <div id="cards" class="cards"></div>
+      <div id="drop" class="drop" tabindex="0" role="button"></div>
+      <input id="file" type="file" hidden>
+    </div>
+  </section>
+
+  <aside class="pilha">
+    <div class="cart menta"><h2 id="cap-title"></h2><ul id="cap-list" class="lista"></ul></div>
+    <div class="cart azul"><h2 id="safe-title"></h2><ul id="safe-list" class="lista"></ul></div>
+    <div class="cart pessego"><h2 id="int-title"></h2><p id="int-text" class="mini"></p></div>
+  </aside>
+</main>
+<footer class="mini rodape" id="footer"></footer>
+
+<div id="robo" class="robo">
+  <div id="anel" class="r-anel" hidden></div>
+  <div id="mao" class="r-mao" hidden aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 3l14 8-6 1.5L9.500 19z" fill="#1c1f24" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg></div>
+  <section id="balao" class="r-balao" role="region" aria-live="polite" hidden>
+    <div class="r-topo"><small id="r-nome"></small><span id="r-n" class="r-n"></span><button type="button" id="r-voz" class="r-x" aria-pressed="false"></button><button type="button" id="r-fim" class="r-x" aria-label="Close">×</button></div>
+    <div class="r-barra"><i id="r-prog"></i></div>
+    <p id="r-texto" class="r-texto"></p>
+    <div class="r-acoes"><button type="button" id="r-pausa" class="r-b c"></button><button type="button" id="r-pula" class="r-b"></button></div>
+  </section>
+  <button type="button" id="r-bt" class="r-bt" aria-label="Assistant"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="7" r="2.4" fill="#b9c2d0"/><rect x="30.8" y="9" width="2.4" height="6" fill="#b9c2d0"/><rect x="12" y="14" width="40" height="28" rx="14" fill="#f4f6f9" stroke="#d7dce6" stroke-width="1.5"/><rect x="19" y="22" width="26" height="14" rx="7" fill="#161b26"/><circle class="olho-r" cx="26.5" cy="29" r="3.4" fill="#33e6c2"/><circle class="olho-r" cx="37.5" cy="29" r="3.4" fill="#33e6c2"/><rect x="16" y="42" width="32" height="16" rx="8" fill="#f4f6f9" stroke="#d7dce6" stroke-width="1.5"/><rect x="24" y="48" width="2.2" height="6" rx="1" fill="#d7dce6"/><rect x="30.9" y="48" width="2.2" height="6" rx="1" fill="#d7dce6"/><rect x="37.8" y="48" width="2.2" height="6" rx="1" fill="#d7dce6"/></svg></button>
+</div>
+<script src="/assistant/app.js"></script>
+</body>
+</html>

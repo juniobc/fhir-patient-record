@@ -14,6 +14,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from fhir_ehr import __version__
 from fhir_ehr.api.deps import fhir_response
 from fhir_ehr.api.routes import router
+from fhir_ehr.assistant.routes import router as assistant_router
 from fhir_ehr.config import Settings, get_settings
 from fhir_ehr.db import create_schema, make_engine, make_session_factory
 from fhir_ehr.fhir.errors import FhirError
@@ -93,6 +94,7 @@ def create_app(
         response.headers.setdefault("Referrer-Policy", "no-referrer")
         return response
 
+    app.include_router(assistant_router)  # before the generic /{type} routes
     app.include_router(router)
     return app
 

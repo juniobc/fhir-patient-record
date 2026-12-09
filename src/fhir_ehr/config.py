@@ -46,6 +46,10 @@ class Settings(BaseSettings):
     #: refused unless the operator opts in (local models such as Ollama are always allowed).
     ingest_allow_remote_llm: bool = False
 
+    #: The assistant may send the user's *sentence* (not patient data) to a hosted model to
+    #: classify phrasings its rules do not know; off by default.
+    assistant_allow_remote_llm: bool = False
+
     @property
     def is_dev_secret(self) -> bool:
         return self.jwt_secret.get_secret_value().startswith("dev-only")

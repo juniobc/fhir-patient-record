@@ -30,6 +30,7 @@ dependencies = [
 
 [project.optional-dependencies]
 mcp = ["mcp>=1.2,<2"]
+desktop = ["pywebview>=5"]
 dev = [
   "mcp>=1.2,<2",
   "pytest>=8",
