@@ -44,6 +44,7 @@ packages = ["src/fhir_ehr"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 addopts = "-q --strict-markers"
 markers = ["contract: needs the official HL7 FHIR validator (FHIR_VALIDATOR_JAR)"]
 filterwarnings = ["ignore::DeprecationWarning:fhir.resources.*"]
