@@ -88,7 +88,7 @@ uvicorn fhir_ehr.api.app:app_factory --factory --reload
 
 ```bash
 # 1. a token from the built-in demo authorisation server (development only)
-TOKEN=$(curl -s -X POST 'localhost:8000/$ingest' -H "Authorization: Bearer $TOKEN" \n     -H "Content-Type: application/xml" --data-binary @summary.cda.xml
+TOKEN=$(curl -s -X POST localhost:8000/auth/token \
   -d "grant_type=password&username=dr.alves&password=demo-password" | jq -r .access_token)
 AUTH="Authorization: Bearer $TOKEN"
 
@@ -189,7 +189,8 @@ provider is refused unless `EHR_INGEST_ALLOW_REMOTE_LLM=true`; local models are 
 Response headers report `X-Ingest-Source`, `X-Ingest-Language`, `X-Ingest-Review` and warnings.
 
 ```bash
-curl -s -X POST 'localhost:8000/$ingest' -H "Authorization: Bearer $TOKEN" \n     -H "Content-Type: application/xml" --data-binary @summary.cda.xml
+curl -s -X POST 'localhost:8000/$ingest' -H "Authorization: Bearer $TOKEN" \
+     -H "Content-Type: application/xml" --data-binary @summary.cda.xml
 ```
 
 The same capability is the `ingest_document` MCP tool. Not covered: scanned images/PDFs without
