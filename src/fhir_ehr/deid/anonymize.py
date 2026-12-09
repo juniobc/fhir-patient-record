@@ -21,7 +21,7 @@ import re
 from datetime import datetime, timedelta
 from typing import Any, Literal
 
-from fhir_ehr.fhir.util import parse_instant, split_reference
+from fhir_ehr.fhir.util import parse_instant, split_reference, utcnow
 
 Mode = Literal["pseudonymize", "anonymize"]
 
@@ -48,7 +48,7 @@ class Deidentifier:
     def __init__(self, key: bytes, mode: Mode = "pseudonymize", now: datetime | None = None) -> None:
         self.key = key
         self.mode: Mode = mode
-        self.now = now or datetime.utcnow()  # noqa: DTZ003
+        self.now = now or utcnow()
         self._shift_cache: dict[str, int] = {}
         self._patient_id: str | None = None
         self._secrets: set[str] = set()

@@ -21,7 +21,7 @@ from fhir_ehr.fhir import resources as R
 from fhir_ehr.fhir.errors import FhirError, forbidden, invalid, not_found
 from fhir_ehr.fhir.search import parse_spec, run_search
 from fhir_ehr.fhir.store import Store, Stored
-from fhir_ehr.fhir.util import fhir_instant, parse_instant
+from fhir_ehr.fhir.util import fhir_instant, parse_instant, utcnow
 from fhir_ehr.security.audit import Touched, provenance_for
 from fhir_ehr.security.policy import AccessPolicy
 from fhir_ehr.security.principal import Principal
@@ -113,8 +113,9 @@ class FhirService:
         if not isinstance(rtype, str):
             raise invalid("resourceType is required", ["resourceType"])
         self._require_writable(rtype)
-        pid = self._patient_of(rtype, resource.get("id", "new"), resource)
-        self.policy.check("create", rtype, pid)
+        pid = self._patient_of(rtype, "new", resource)
+        # a brand-new Patient cannot have a Consent yet, so the consent filter is moot
+        self.policy.check("create", rtype, None if rtype == "Patient" else pid)
         stored = self.store.create(resource, if_none_exist=if_none_exist)
         if stored.created:
             self._after_write(rtype, stored, "CREATE")
@@ -129,7 +130,10 @@ class FhirService:
         new_pid = self._patient_of(rtype, rid, resource)
         if old is not None and not old.deleted:
             self.policy.check("update", rtype, old.patient_id)
-        self.policy.check("update" if old is not None else "create", rtype, new_pid)
+        if not (rtype == "Patient" and (old is None or old.deleted)):
+            self.policy.check("update" if old is not None else "create", rtype, new_pid)
+        else:
+            self.policy.check("create", rtype, None)
         stored = self.store.update(rtype, rid, resource, if_match=if_match)
         self._after_write(rtype, stored, "CREATE" if stored.created else "UPDATE")
         return stored
@@ -194,7 +198,7 @@ class FhirService:
         query = self_query if self_query is not None else urlencode(pairs)
         bundle: dict[str, Any] = {
             "resourceType": "Bundle", "type": "searchset",
-            "timestamp": fhir_instant(datetime.utcnow()),  # noqa: DTZ003
+            "timestamp": fhir_instant(utcnow()),
             "link": [{"relation": "self",
                       "url": f"{self.settings.base_url}/{rtype}?{query}" if query
                       else f"{self.settings.base_url}/{rtype}"}],
@@ -225,36 +229,38 @@ class FhirService:
     # ---------------------------------------------------------------- history
     def history(self, rtype: str | None, rid: str | None, *, since: str | None, count: int,
                 offset: int) -> dict[str, Any]:
-        patient_scope = None
         p = self.ctx.principal
-        if p.has_role("patient"):
-            patient_scope = p.patient_id or "-none-"
         if rtype is None and not p.has_role("admin", "system", "auditor"):
             raise forbidden("System-wide history requires an administrative role")
         count = min(count, self.settings.max_page_size)
         since_dt = parse_instant(since) if since else None
+        extra: list[Any] = []
         if rtype and rid:
             row = self.ctx.session.get(ResourceRow, (rtype, rid))
             if row is None:
                 raise not_found(rtype, rid)
             self.policy.check("history", rtype, row.patient_id)
         elif rtype:
-            self._type_history_check(rtype)
+            if p.has_role("patient"):
+                # a patient's type history is limited to their own compartment
+                self.policy.check("history", rtype, p.patient_id)
+                if rtype not in ("Practitioner", "Organization"):
+                    extra.append(ResourceRow.patient_id == p.patient_id)
+            else:
+                self.policy.check("history", rtype, None)
+        if rtype not in ("Consent", "AuditEvent"):
+            extra += self.policy.consent_clauses(ResourceRow)
         rows, total = self.store.history(rtype, rid, since=since_dt, count=count, offset=offset,
-                                         patient_id=patient_scope)
+                                         extra=extra)
         entries = []
         for h in rows:
             self._note(h.resource_type, h.id, None)
             entries.append(self._history_entry(h))
         bundle: dict[str, Any] = {"resourceType": "Bundle", "type": "history", "total": total,
-                                  "timestamp": fhir_instant(datetime.utcnow())}  # noqa: DTZ003
+                                  "timestamp": fhir_instant(utcnow())}
         if entries:
             bundle["entry"] = entries
         return bundle
-
-    def _type_history_check(self, rtype: str) -> None:
-        # type-level history is not patient scoped: needs unrestricted read of the type
-        self.policy.check("history", rtype, None)
 
     def _history_entry(self, h: HistoryRow) -> dict[str, Any]:
         url = f"{h.resource_type}/{h.id}"
@@ -291,7 +297,7 @@ class FhirService:
             self._note(r.resource_type, r.id, r.patient_id)
         bundle: dict[str, Any] = {
             "resourceType": "Bundle", "type": "searchset", "total": total,
-            "timestamp": fhir_instant(datetime.utcnow()),  # noqa: DTZ003
+            "timestamp": fhir_instant(utcnow()),
             "link": [{"relation": "self",
                       "url": f"{self.settings.base_url}/Patient/{patient_id}/$everything"}],
             "entry": [self._entry(r, "match") for r in visible]

@@ -349,9 +349,11 @@ class Store:
 
     # ---------------------------------------------------------------- history
     def history(self, rtype: str | None, rid: str | None, *, since: datetime | None,
-                count: int, offset: int, patient_id: str | None = None) -> tuple[list[HistoryRow], int]:
+                count: int, offset: int, extra: list[Any] | None = None
+                ) -> tuple[list[HistoryRow], int]:
+        """Versions newest-first. ``extra`` are conditions on the *current* ResourceRow."""
         H = HistoryRow
-        conds = []
+        conds: list[Any] = list(extra or [])
         if rtype:
             self._check_type(rtype)
             conds.append(H.resource_type == rtype)
@@ -361,20 +363,12 @@ class Store:
                 raise not_found(rtype or "", rid)
         if since:
             conds.append(H.last_updated >= since)
-        if patient_id is not None:
-            conds.append(ResourceRow.patient_id == patient_id)
-        base = select(H)
-        if patient_id is not None:
-            base = base.join(ResourceRow, (H.resource_type == ResourceRow.resource_type)
-                             & (H.id == ResourceRow.id))
-        count_stmt = select(func.count()).select_from(H)
-        if patient_id is not None:
-            count_stmt = count_stmt.join(
-                ResourceRow, (H.resource_type == ResourceRow.resource_type) & (H.id == ResourceRow.id))
-        total = self.session.scalar(count_stmt.where(*conds)) or 0
+        join = (H.resource_type == ResourceRow.resource_type) & (H.id == ResourceRow.id)
+        total = self.session.scalar(
+            select(func.count()).select_from(H).join(ResourceRow, join).where(*conds)) or 0
         rows = list(self.session.scalars(
-            base.where(*conds).order_by(H.last_updated.desc(), H.version_id.desc())
-            .limit(count).offset(offset)))
+            select(H).join(ResourceRow, join).where(*conds)
+            .order_by(H.last_updated.desc(), H.version_id.desc()).limit(count).offset(offset)))
         return rows, total
 
     # -------------------------------------------------------------- compartment

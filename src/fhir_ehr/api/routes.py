@@ -230,16 +230,6 @@ def deidentify(pid: str, request: Request, who: Auth,
     return fhir_response(operate(request, who, "operation", "Patient", run, target=("Patient", pid)))
 
 
-@router.get("/Patient/{pid}/{rtype}", tags=["Patient"], summary="Compartment search")
-def compartment_search(pid: str, rtype: str, request: Request, who: Auth) -> Response:
-    _check_type(rtype)
-    param = "patient" if rtype != "Patient" else "_id"
-    pairs = [*_pairs(request), (param, pid)]
-    q = request.url.query
-    return fhir_response(operate(request, who, "search", rtype,
-                                 lambda svc: svc.search(rtype, pairs, self_query=q), query=q))
-
-
 # ------------------------------------------------------------------------- system
 
 @router.post("/", tags=["Bundle"], summary="Process a batch or transaction Bundle")
@@ -386,3 +376,14 @@ def delete(rtype: str, rid: str, request: Request, who: Auth,
     operate(request, who, "delete", rtype, lambda svc: svc.delete(rtype, rid, if_match=if_match),
             target=(rtype, rid))
     return Response(status_code=204)
+
+
+# registered last so that it cannot shadow /{type}/{id}/_history
+@router.get("/Patient/{pid}/{rtype}", tags=["Patient"], summary="Compartment search")
+def compartment_search(pid: str, rtype: str, request: Request, who: Auth) -> Response:
+    _check_type(rtype)
+    param = "patient" if rtype != "Patient" else "_id"
+    pairs = [*_pairs(request), (param, pid)]
+    q = request.url.query
+    return fhir_response(operate(request, who, "search", rtype,
+                                 lambda svc: svc.search(rtype, pairs, self_query=q), query=q))

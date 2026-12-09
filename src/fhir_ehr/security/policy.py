@@ -29,8 +29,8 @@ from fhir_ehr.fhir.util import parse_instant, split_reference, utcnow
 from fhir_ehr.security.principal import Principal
 from fhir_ehr.security.roles import OPERATION_ROLES, role_allows
 
-#: types that are exempt from the consent filter (so consent itself stays manageable)
-CONSENT_EXEMPT = frozenset({"Consent"})
+#: exempt from the consent filter: Consent (so it stays manageable) and the audit trail
+CONSENT_EXEMPT = frozenset({"Consent", "AuditEvent"})
 
 
 def _in_period(consent: dict[str, Any], now: datetime) -> bool:
@@ -173,15 +173,27 @@ class AccessPolicy:
                 if rtype not in ("Practitioner", "Organization"):
                     out.append(R.patient_id == p.patient_id)
             if rtype not in CONSENT_EXEMPT and not glass:
-                if denied:
-                    out.append(or_(R.patient_id.is_(None), R.patient_id.notin_(denied)))
-                if allowed is not None:
-                    own = [p.patient_id] if p.patient_id else []
-                    out.append(or_(R.patient_id.is_(None),
-                                   R.patient_id.in_(allowed | set(own))))
+                out += self._consent_clauses(R, denied, allowed)
             return out
 
         return clauses
+
+    def _consent_clauses(self, R: Any, denied: set[str], allowed: set[str] | None
+                         ) -> list[ColumnElement[bool]]:
+        out: list[ColumnElement[bool]] = []
+        if denied:
+            out.append(or_(R.patient_id.is_(None), R.patient_id.notin_(denied)))
+        if allowed is not None:
+            own = [self.principal.patient_id] if self.principal.patient_id else []
+            out.append(or_(R.patient_id.is_(None), R.patient_id.in_(allowed | set(own))))
+        return out
+
+    def consent_clauses(self, R: Any) -> list[ColumnElement[bool]]:
+        """Consent-only SQL restriction (no role/scope), e.g. for history queries."""
+        if self._can_break_glass():
+            return []
+        denied, allowed = self._denied_or_allowed_patients()
+        return self._consent_clauses(R, denied, allowed)
 
     def row_allowed(self, rtype: str, row_patient_id: str | None) -> bool:
         try:
