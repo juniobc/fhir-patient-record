@@ -189,7 +189,7 @@ provider is refused unless `EHR_INGEST_ALLOW_REMOTE_LLM=true`; local models are 
 Response headers report `X-Ingest-Source`, `X-Ingest-Language`, `X-Ingest-Review` and warnings.
 
 ```bash
-curl -s -X POST localhost:8000/\$ingest -H "Authorization: Bearer $TOKEN"      -H "Content-Type: application/xml" --data-binary @summary.cda.xml
+curl -s -X POST 'localhost:8000/$ingest' -H "Authorization: Bearer $TOKEN" \n     -H "Content-Type: application/xml" --data-binary @summary.cda.xml
 ```
 
 The same capability is the `ingest_document` MCP tool. Not covered: scanned images/PDFs without

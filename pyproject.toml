@@ -23,6 +23,7 @@ dependencies = [
   "jsonpatch>=1.33",
   "python-multipart>=0.0.9",
   "defusedxml>=0.7",
+  "httpx>=0.27",
   "lxml>=5",
   "pypdf>=4",
 ]
