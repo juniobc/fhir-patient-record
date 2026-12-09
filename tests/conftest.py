@@ -18,7 +18,7 @@ FHIR = {"Content-Type": "application/fhir+json"}
 
 @pytest.fixture
 def settings() -> Settings:
-    url = os.environ.get("EHR_TEST_DATABASE_URL", "sqlite+pysqlite://")
+    url = os.environ.get("EHR_TEST_DATABASE_URL") or "sqlite+pysqlite://"
     return Settings(database_url=url, base_url="http://testserver", auto_create_schema=False)
 
 

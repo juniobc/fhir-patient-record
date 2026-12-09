@@ -127,7 +127,7 @@ CODE_SYSTEMS: dict[str, dict[str, str]] = {
         "H03AA01": "levothyroxine sodium",
     },
     CVX: {
-        "140": "Influenza, seasonal, injectable, preservative free",
+        "140": "Influenza, split virus, trivalent, PF",
         "208": "COVID-19, mRNA, LNP-S, PF, 30 mcg/0.3 mL dose",
         "115": "Tdap",
         "08": "Hep B, adolescent or pediatric",

@@ -100,7 +100,7 @@ CONDITIONS = [
 ALLERGENS = [("764146007", "Penicillin"), ("256349002", "Peanut"), ("111088007", "Latex")]
 REACTIONS = [("271807003", "Skin rash"), ("247472004", "Hives"), ("39579001", "Anaphylaxis")]
 VACCINES = [
-    ("140", "Influenza, seasonal, injectable, preservative free"),
+    ("140", "Influenza, split virus, trivalent, PF"),
     ("115", "Tdap"),
     ("208", "COVID-19, mRNA, LNP-S, PF, 30 mcg/0.3 mL dose"),
 ]
