@@ -6,9 +6,11 @@ import argparse
 import json
 import sys
 
+from sqlalchemy import func, select
+
 from fhir_ehr.api.app import create_app
 from fhir_ehr.config import get_settings
-from fhir_ehr.db import create_schema
+from fhir_ehr.db import ResourceRow, create_schema
 from fhir_ehr.fhir.bundle import process_bundle
 from fhir_ehr.fhir.store import Store
 from fhir_ehr.security.policy import AccessPolicy
@@ -18,7 +20,7 @@ from fhir_ehr.service import Ctx, FhirService
 from fhir_ehr.synthetic.generator import generate, reference_bundle
 
 
-def seed(patients: int, seed_value: int) -> int:
+def seed(patients: int, seed_value: int, *, force: bool = False) -> int:
     """Load synthetic data in-process (through the same validation/authorisation path)."""
     settings = get_settings()
     app = create_app(settings)
@@ -26,6 +28,12 @@ def seed(patients: int, seed_value: int) -> int:
     principal = Principal("seed-script", frozenset({"system"}), parse_scopes("system/*.cruds"))
     done = 0
     with app.state.session_factory() as session:
+        if not force and session.scalar(
+            select(func.count())
+            .select_from(ResourceRow)
+            .where(ResourceRow.resource_type == "Patient")
+        ):
+            return 0
         store = Store(session, settings)
         svc = FhirService(
             Ctx(session, settings, principal, store, AccessPolicy(session, settings, principal))
@@ -45,11 +53,15 @@ def main(argv: list[str] | None = None) -> int:
     sp = sub.add_parser("seed", help="load synthetic patients into the configured database")
     sp.add_argument("--patients", type=int, default=25)
     sp.add_argument("--seed", type=int, default=42)
+    sp.add_argument("--force", action="store_true", help="load even if patients already exist")
     sub.add_parser("openapi", help="print the OpenAPI document")
     args = parser.parse_args(argv)
     if args.cmd == "seed":
-        n = seed(args.patients, args.seed)
-        print(f"Loaded {n} synthetic patients (+ reference organisations/practitioners).")
+        n = seed(args.patients, args.seed, force=args.force)
+        if n:
+            print(f"Loaded {n} synthetic patients (+ reference organisations/practitioners).")
+        else:
+            print("Database already has patients; nothing loaded (use --force to add more).")
         return 0
     json.dump(create_app().openapi(), sys.stdout, indent=2)
     return 0

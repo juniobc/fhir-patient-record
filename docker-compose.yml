@@ -1,0 +1,33 @@
+# Development stack: PostgreSQL + the API. Credentials below are for local development only.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ehr
+      POSTGRES_PASSWORD: ehr-dev-only
+      POSTGRES_DB: ehr
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ehr -d ehr"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      EHR_DATABASE_URL: postgresql+psycopg://ehr:ehr-dev-only@db:5432/ehr
+      EHR_BASE_URL: http://localhost:8000
+      EHR_JWT_SECRET: ${EHR_JWT_SECRET:-dev-only-secret-change-me-dev-only-secret}
+      EHR_PSEUDONYM_KEY: ${EHR_PSEUDONYM_KEY:-dev-only-pseudonym-key}
+      EHR_DEMO_PASSWORD: ${EHR_DEMO_PASSWORD:-demo-password}
+      EHR_SEED_PATIENTS: ${EHR_SEED_PATIENTS:-25}
+    ports:
+      - "8000:8000"
+
+volumes:
+  pgdata:

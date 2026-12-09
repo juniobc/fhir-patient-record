@@ -64,7 +64,7 @@ select = ["E", "F", "I", "UP", "B", "SIM", "C4", "PL", "RUF", "S"]
 ignore = ["PLC0415", "PLR0917", "PLW2901", "UP047", "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR2004", "S101", "B008", "RUF012"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S608", "S105", "S106", "PLR2004", "S311"]
+"tests/*" = ["S603", "S607", "S608", "S105", "S106", "PLR2004", "S311"]
 "src/fhir_ehr/synthetic/*" = ["S311"]
 
 [tool.mypy]

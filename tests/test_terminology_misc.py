@@ -62,6 +62,10 @@ def test_cli_seed_and_openapi(tmp_path, monkeypatch, capsys):
     try:
         assert cli.main(["seed", "--patients", "3", "--seed", "5"]) == 0
         assert "Loaded 3 synthetic patients" in capsys.readouterr().out
+        assert cli.main(["seed", "--patients", "3"]) == 0
+        assert "already has patients" in capsys.readouterr().out
+        assert cli.main(["seed", "--patients", "1", "--force"]) == 0
+        capsys.readouterr()
         assert cli.main(["openapi"]) == 0
         spec = json.loads(capsys.readouterr().out)
         assert "/Patient/{pid}/$summary" in spec["paths"]
