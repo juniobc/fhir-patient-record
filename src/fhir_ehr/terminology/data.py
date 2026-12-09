@@ -96,7 +96,7 @@ CODE_SYSTEMS: dict[str, dict[str, str]] = {
         "11369-6": "History of Immunization note",
         "30954-2": "Relevant diagnostic tests/laboratory data note",
         "47519-4": "History of Procedures Document",
-        "8716-3": "Vital signs",
+        "8716-3": "Vital signs note",
         "34133-9": "Summarization of episode note",
         "11488-4": "Consult note",
         "18842-5": "Discharge summary",

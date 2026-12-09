@@ -233,7 +233,7 @@ def build_ips(
             ),
             _section(
                 "8716-3",
-                "Vital signs",
+                "Vital signs note",
                 "Vital Signs",
                 vitals,
                 required=False,
@@ -301,14 +301,14 @@ def build_ips(
     }
 
     entries: list[dict[str, Any]] = [
-        {"fullUrl": f"urn:uuid:{composition['id']}", "resource": composition}
+        {"fullUrl": f"{base_url}/Composition/{composition['id']}", "resource": composition}
     ]
     entries.append({"fullUrl": f"{base_url}/Patient/{patient_id}", "resource": patient})
     for (rtype, rid), res in sorted(included.items()):
         if (rtype, rid) == ("Patient", patient_id):
             continue
         entries.append({"fullUrl": f"{base_url}/{rtype}/{rid}", "resource": res})
-    # the composition refers to its subject etc. by relative reference; make that resolvable
+    # entries use absolute http fullUrls so the Composition's relative references resolve
     return {
         "resourceType": "Bundle",
         "meta": {"profile": [f"{IPS}/Bundle-uv-ips"]},
