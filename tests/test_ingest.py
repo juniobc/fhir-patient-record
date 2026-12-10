@@ -206,8 +206,10 @@ def test_model_errors_and_missing_model():
     assert e.value.status == 501
     with pytest.raises(IngestError, match="JSON"):
         ingest(b"hello", llm=lambda p: "sorry, I cannot")
-    with pytest.raises(IngestError, match="OCR"):
+    with pytest.raises(IngestError, match="language model"):
         ingest(b"\x89PNG\r\n....")
+    with pytest.raises(IngestError, match="reads images"):
+        ingest(b"\x89PNG\r\n....", llm=fake_model(JP_REPLY))
 
 
 def test_pdf_text_layer_and_scanned_pdf():

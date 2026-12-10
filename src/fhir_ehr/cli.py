@@ -1,4 +1,4 @@
-"""Command line helpers: ``fhir-ehr seed`` and ``fhir-ehr openapi``."""
+"""Command line: ``fhir-ehr seed | openapi | demo | convert``."""
 
 from __future__ import annotations
 
@@ -61,7 +61,24 @@ def main(argv: list[str] | None = None) -> int:
     dp.add_argument("--browser", action="store_true", help="open the web browser, not a window")
     dp.add_argument("--no-tour", action="store_true", help="do not start the guided tour")
     dp.add_argument("--speed", type=float, default=1.0, help="tour speed multiplier")
+    cp = sub.add_parser(
+        "convert",
+        help="convert documents (FHIR, CDA, HL7 v2, PDF, Word, RTF, HTML, e-mail, scans, text) "
+        "into a FHIR R4 transaction Bundle, without a server",
+    )
+    cp.add_argument("files", nargs="+", help="files or directories")
+    cp.add_argument("-o", "--out", help="output file (one input) or directory (several)")
+    cp.add_argument(
+        "--allow-remote-model",
+        action="store_true",
+        help="allow a hosted model (the document is identifiable)",
+    )
+    cp.add_argument("-q", "--quiet", action="store_true")
     args = parser.parse_args(argv)
+    if args.cmd == "convert":
+        from fhir_ehr.convert import run as convert
+
+        return convert(args.files, args.out, args.allow_remote_model, args.quiet)
     if args.cmd == "demo":
         from fhir_ehr.demo import run
 

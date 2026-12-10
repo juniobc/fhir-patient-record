@@ -13,6 +13,10 @@ Environment:
         :mod:`fhir_ehr.deid.providers`. The record is de-identified and leak-checked first.
 
 Run:  ``fhir-ehr-mcp`` (stdio) or ``fhir-ehr-mcp --http`` (streamable HTTP).
+
+Standalone converter (no FHIR server, no token): ``fhir-ehr-mcp --convert-only`` exposes
+``convert_document`` (any document -> draft FHIR Bundle), ``check_brazilian_id`` and
+``to_rnds_patient``. Add ``--allow-remote-model`` to let a hosted model read documents.
 """
 
 from __future__ import annotations
@@ -22,7 +26,7 @@ import binascii
 import os
 import sys
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 from mcp.server.fastmcp import FastMCP
@@ -206,6 +210,84 @@ def build_server(
     return mcp
 
 
+def add_local_tools(
+    mcp: FastMCP,
+    *,
+    llm: Callable[[str], str] | None = None,
+    vision: providers.Vision | None = None,
+) -> None:
+    """Tools that run inside this process and need no FHIR server: document conversion and
+    Brazilian national identifiers (RNDS)."""
+    from pathlib import Path
+
+    from fhir_ehr.convert import summary
+    from fhir_ehr.ingest import IngestError, ingest
+    from fhir_ehr.mapping import rnds
+
+    @mcp.tool()
+    def convert_document(
+        path: str = "", content_base64: str = "", filename: str = ""
+    ) -> dict[str, Any]:
+        """Convert ANY clinical document into a draft FHIR R4 transaction Bundle: FHIR JSON/XML,
+        CDA, HL7 v2, PDF (text or scanned), Word, OpenDocument, RTF, HTML, e-mail (+ attachments),
+        photos of documents, plain text - in any language. Give a local file ``path`` or the
+        bytes as ``content_base64``. Machine-extracted facts are marked unconfirmed, codes are
+        kept only if they exist in the built-in terminology, and the source is attached."""
+        if path:
+            p = Path(path).expanduser()
+            if not p.is_file():
+                raise ToolError(f"No such file: {path}")
+            data, name = p.read_bytes(), filename or p.name
+        elif content_base64:
+            try:
+                data = base64.b64decode(content_base64, validate=True)
+            except (binascii.Error, ValueError) as exc:
+                raise ToolError("content_base64 is not valid base64") from exc
+            name = filename
+        else:
+            raise ToolError("Give either path or content_base64")
+        try:
+            result = ingest(data, filename=name or None, llm=llm, vision=vision)
+        except IngestError as exc:
+            raise ToolError(str(exc)) from exc
+        return {**summary(result), "bundle": result.bundle}
+
+    @mcp.tool()
+    def check_brazilian_id(value: str) -> dict[str, Any]:
+        """Validate a Brazilian national identifier: CPF (11 digits) or CNS - Cartao Nacional de
+        Saude (15 digits), by their check digits."""
+        digits = "".join(c for c in value if c.isdigit())
+        if len(digits) == 11:
+            return {"type": "CPF", "valid": rnds.valid_cpf(digits), "system": rnds.RNDS_URIS["cpf"]}
+        if len(digits) == 15:
+            return {"type": "CNS", "valid": rnds.valid_cns(digits), "system": rnds.RNDS_URIS["cns"]}
+        return {"type": None, "valid": False, "detail": "expected 11 (CPF) or 15 (CNS) digits"}
+
+    @mcp.tool()
+    def to_rnds_patient(patient: dict[str, Any], cpf: str = "", cns: str = "") -> dict[str, Any]:
+        """Shape a FHIR Patient for Brazil's national health data network (RNDS): official CPF/CNS
+        identifiers with their national systems and the RNDS profile."""
+        try:
+            return rnds.to_rnds_patient(patient, cpf=cpf or None, cns=cns or None)
+        except rnds.RndsMappingError as exc:
+            raise ToolError(str(exc)) from exc
+
+
+def build_converter(
+    *, llm: Callable[[str], str] | None = None, vision: providers.Vision | None = None
+) -> FastMCP:
+    """A standalone MCP server (no FHIR server, no token): convert documents into FHIR."""
+    mcp = FastMCP(
+        "fhir-convert",
+        instructions=(
+            "Converts clinical documents of any format and language into draft FHIR R4 Bundles. "
+            "Results are drafts for human review; nothing is stored."
+        ),
+    )
+    add_local_tools(mcp, llm=llm, vision=vision)
+    return mcp
+
+
 def _client_from_env() -> httpx.Client:
     token = os.environ.get("FHIR_TOKEN", "").strip()
     if not token:
@@ -218,6 +300,16 @@ def _client_from_env() -> httpx.Client:
 
 
 def main() -> None:
+    transport: Literal["stdio", "streamable-http"] = (
+        "streamable-http" if "--http" in sys.argv else "stdio"
+    )
+    if "--convert-only" in sys.argv:
+        from fhir_ehr.convert import models
+
+        allow = "--allow-remote-model" in sys.argv
+        conv_llm, conv_vision, _ = models(allow)
+        build_converter(llm=conv_llm, vision=conv_vision).run(transport=transport)
+        return
     deid_only = os.environ.get("FHIR_MCP_DEID_ONLY", "").lower() in ("1", "true", "yes")
     llm = providers.from_env() if os.environ.get("FHIR_LLM_MODEL") else None
     server = build_server(
@@ -226,7 +318,7 @@ def main() -> None:
         llm=llm,
         pseudonym_key=os.environ.get("FHIR_MCP_DEID_KEY", "").encode(),
     )
-    server.run(transport="streamable-http" if "--http" in sys.argv else "stdio")
+    server.run(transport=transport)
 
 
 if __name__ == "__main__":

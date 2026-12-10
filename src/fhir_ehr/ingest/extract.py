@@ -24,8 +24,9 @@ SCHEMA = """{
   "language": "BCP-47 code of the document, e.g. pt-BR, de, ja",
   "patient": {"family": "", "given": [""], "birthDate": "YYYY-MM-DD", "gender": "male|female|other|unknown",
               "identifiers": [{"system": "name of the id, e.g. CPF, SSN, NHS number", "value": ""}]},
-  "conditions": [{"text": "as written", "english": "", "system": "", "code": "", "onset": "YYYY-MM-DD"}],
-  "allergies": [{"text": "as written", "english": "", "system": "", "code": ""}],
+  "conditions": [{"text": "as written", "english": "", "system": "", "code": "", "onset": "YYYY-MM-DD",
+                  "status": "active|resolved|inactive"}],
+  "allergies": [{"text": "as written", "english": "", "system": "", "code": "", "status": "active|resolved|inactive"}],
   "medications": [{"text": "as written", "english": "", "system": "", "code": "", "dosage": ""}],
   "observations": [{"text": "as written", "english": "", "system": "", "code": "", "value": 0,
                     "unit": "", "date": "YYYY-MM-DD"}],
@@ -68,6 +69,16 @@ def parse_json(reply: str) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise ValueError("The model returned JSON that is not an object")
     return data
+
+
+def _clinical(item: dict[str, Any], code_system: str) -> dict[str, Any]:
+    """Clinical status as stated in the document; a listed problem is taken as active (the
+    verification status stays ``unconfirmed`` until a person reviews the draft)."""
+    status = str(item.get("status", "")).strip().lower()
+    code = status if status in ("active", "inactive", "resolved") else "active"
+    return {
+        "coding": [{"system": f"http://terminology.hl7.org/CodeSystem/{code_system}", "code": code}]
+    }
 
 
 def _concept(item: dict[str, Any], warnings: list[str]) -> dict[str, Any] | None:
@@ -134,6 +145,7 @@ def build(extracted: dict[str, Any], draft: Draft, warnings: list[str]) -> str |
                         }
                     ]
                 },
+                "clinicalStatus": _clinical(item, "condition-clinical"),
                 "category": [
                     {
                         "coding": [
@@ -163,6 +175,7 @@ def build(extracted: dict[str, Any], draft: Draft, warnings: list[str]) -> str |
                             }
                         ]
                     },
+                    "clinicalStatus": _clinical(item, "allergyintolerance-clinical"),
                     "code": cc,
                     "patient": pat,
                 }

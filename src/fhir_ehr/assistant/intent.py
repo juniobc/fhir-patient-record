@@ -63,7 +63,8 @@ def lang_of(message: str, default: str = "en") -> str:
     en = len(
         re.findall(
             r"\b(patient|patients|summary|how many|find|search|show|help|everything|"
-            r"what|who|about|the|of|code)\b",
+            r"what|who|about|the|of|code|how|does|is|are|can|this|with|system|my|you|i|"
+            r"integrate|list|connect)\b",
             m,
         )
     )

@@ -45,6 +45,8 @@ def test_intent_parsing_in_both_languages():
     assert parse("").name == "help"
     assert lang_of("quantos pacientes") == "pt" and lang_of("how many patients") == "en"
     assert lang_of("zzz", "pt") == "pt"
+    assert lang_of("how do I integrate with this system?") == "en"
+    assert lang_of("como integro com o sistema?", "en") == "pt"
 
 
 def test_page_assets_csp_and_root_redirect(api):

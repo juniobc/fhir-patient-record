@@ -358,16 +358,22 @@ async def ingest_document(
     if len(data) > settings.ingest_max_bytes:
         raise FhirError(413, "too-costly", "Document is too large")
     llm = None
+    vision = None
     with contextlib.suppress(providers.LLMNotConfigured):
         llm = providers.from_env()
+        vision = providers.vision_from_env()
     if llm is not None and not providers.env_is_local() and not settings.ingest_allow_remote_llm:
-        llm = None  # fall through: structured formats still work, free text is refused below
+        llm = vision = None  # structured formats still work, free text is refused below
         remote_refused = True
     else:
         remote_refused = False
     try:
         result = ingest(
-            data, filename=x_filename, content_type=request.headers.get("content-type"), llm=llm
+            data,
+            filename=x_filename,
+            content_type=request.headers.get("content-type"),
+            llm=llm,
+            vision=vision,
         )
     except IngestError as exc:
         if remote_refused and exc.status == 501:
