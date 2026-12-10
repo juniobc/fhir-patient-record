@@ -10,6 +10,7 @@ import os
 import socket
 import threading
 import time
+import urllib.error
 import urllib.request
 import webbrowser
 from pathlib import Path
@@ -30,8 +31,10 @@ def _wait_ready(url: str, timeout: float = 45.0) -> None:
     end = time.monotonic() + timeout
     while time.monotonic() < end:
         try:
-            with urllib.request.urlopen(url + "/readyz", timeout=2):  # noqa: S310
+            with urllib.request.urlopen(url + "/health", timeout=2):  # noqa: S310
                 return
+        except urllib.error.HTTPError:
+            return  # any HTTP answer, even 401, means the server is up
         except OSError:
             time.sleep(0.3)
     raise RuntimeError("the server did not start in time")
